@@ -78,7 +78,7 @@ Learn: Kubernetes FinOps, GPU memory math, quantization
 
 Weeks 13 to 16. Something strangers can install.
 
-- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup; light and dark (`make dashboard`, `make demo`)
+- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup (`make dashboard`, `make demo`)
 - [x] Sign-in with admin and viewer roles
 - [x] Helm chart (`charts/sophron`), linted and rendered in CI
 - [x] Doctor: setup checks with the fix for each (`make doctor`, Setup page)

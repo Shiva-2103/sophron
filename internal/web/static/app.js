@@ -14,7 +14,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (v, digits) => {
     if (v == null || !isFinite(v)) return "—";
-    if (digits == null) digits = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 2 : Math.abs(v) >= 0.01 ? 3 : 4;
+    if (digits == null) digits = v === 0 ? 2 : Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 0.1 ? 2 : Math.abs(v) >= 0.01 ? 3 : 4;
     return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   };
   const pct = (v) => (v == null || !isFinite(v) ? "—" : Math.round(v * 100) + "%");
@@ -95,16 +95,35 @@
     out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    piggy: '<path d="M5 11a7 6 0 0 1 12.5-3.5H20v4l-1.8 1A6.5 6 0 0 1 15 17v2.5h-2.5V18h-3v1.5H7V17a6.2 6 0 0 1-2-6Z"/><path d="M15 10.5v.1"/>',
+    token: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12h7M12 8.5v7"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   };
   const icon = (n, size = 18, color = "currentColor") =>
     `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
-  const logo = (size = 30) =>
-    `<div class="logo" style="width:${size}px;height:${size}px"><svg width="${size * 0.66}" height="${size * 0.66}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 6 6.5l3.5 11 3-6.5 2 3h7"/></svg></div>`;
+  // The logo: a lens with a spark cut out of it. The symbol is added to the
+  // page once (see start) and reused by the mark and the wordmark.
+  const SPARK = "M0-10C.9-3 3-.9 10 0 3 .9.9 3 0 10-.9 3-3 .9-10 0-3-.9-.9-3 0-10Z";
+  const LENS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <linearGradient id="sph-lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E07C55"/><stop offset="1" stop-color="#A9472A"/></linearGradient>
+    <mask id="sph-lm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="${SPARK}" transform="translate(32 32) scale(1.5)" fill="#000"/></mask></defs>
+    <symbol id="sph-lens" viewBox="5 5 54 54"><circle cx="32" cy="32" r="27" fill="url(#sph-lg)" mask="url(#sph-lm)"/></symbol>
+    <symbol id="sph-lens-w" viewBox="5 5 54 54"><circle cx="32" cy="32" r="27" fill="#fff" mask="url(#sph-lm)"/></symbol></svg>`;
+  const mark = (size = 38) => `<svg width="${size}" height="${size}" aria-hidden="true"><use href="#sph-lens"/></svg>`;
+  const wordmark = (cls = "", white = false) => `<span class="brand ${cls}" role="img" aria-label="Sophron">s<svg class="o" aria-hidden="true"><use href="#sph-lens${white ? "-w" : ""}"/></svg>phron</span>`;
 
   let chartSeq = 0;
+  const charts = {};
+  // smooth turns points into a gentle curve (Catmull-Rom as cubic Béziers).
+  const smooth = (pts) => pts.reduce((d, p, i, a) => {
+    if (!i) return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+    const p0 = a[i - 2] || a[i - 1], p1 = a[i - 1], p3 = a[i + 1] || p;
+    const c1x = p1[0] + (p[0] - p0[0]) / 6, c1y = p1[1] + (p[1] - p0[1]) / 6, c2x = p[0] - (p3[0] - p1[0]) / 6, c2y = p[1] - (p3[1] - p1[1]) / 6;
+    return d + ` C${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  }, "");
   // chart draws one or more lines over the same times. Labels live in HTML,
-  // outside the stretched SVG, so text never distorts. Hovering a column
-  // shows its time and values.
+  // outside the stretched SVG, so text never distorts. Hovering shows the
+  // time and values in a small card (wired in wireContent).
   function chart({ times, series, height = 130, fmt = (v) => num(v), label = "chart", daily = false }) {
     const n = times.length;
     const has = series.some((s) => s.values.filter((v) => v != null).length >= 2);
@@ -116,26 +135,48 @@
     const W = 1000, H = height, X = (i) => (n <= 1 ? 0 : (i / (n - 1)) * W), Y = (v) => H - 4 - ((v - lo) / (hi - lo)) * (H - 10);
     const id = "cg" + ++chartSeq;
     const paths = series.map((s, k) => {
-      const pts = s.values.map((v, i) => [i, v]).filter((p) => p[1] != null);
+      const pts = s.values.map((v, i) => [i, v]).filter((p) => p[1] != null).map((p) => [X(p[0]), Y(p[1])]);
       if (pts.length < 2) return "";
-      const d = "M" + pts.map((p) => `${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" L");
+      // Curves read well for hourly points; dense minute data stays as straight lines so spikes aren't rounded off.
+      const d = n <= 60 ? smooth(pts) : "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L");
       const color = s.color || "var(--brand)";
-      const fill = k === 0 && !s.dashed ? `<path d="${d} L${X(pts[pts.length - 1][0])} ${H} L${X(pts[0][0])} ${H} Z" fill="url(#${id})"/>` : "";
-      return `${fill}<path d="${d}" fill="none" stroke="${color}" stroke-width="2" ${s.dashed ? 'stroke-dasharray="5 5"' : ""} vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+      const fill = k === 0 && !s.dashed ? `<path d="${d} L${pts[pts.length - 1][0].toFixed(1)} ${H} L${pts[0][0].toFixed(1)} ${H} Z" fill="url(#${id})"/>` : "";
+      return `${fill}<path d="${d}" fill="none" stroke="${color}" stroke-width="${k ? 2 : 2.6}" ${s.dashed ? 'stroke-dasharray="5 6"' : ""} vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>`;
     }).join("");
-    const grid = [0.25, 0.5, 0.75].map((g) => `<line x1="0" x2="${W}" y1="${H * g}" y2="${H * g}" stroke="var(--line)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>`).join("");
+    const grid = [0.25, 0.5, 0.75].map((g) => `<line x1="0" x2="${W}" y1="${H * g}" y2="${H * g}" stroke="#EFE7DC" stroke-dasharray="4 6" vector-effect="non-scaling-stroke"/>`).join("");
     const tl = (t) => (daily ? dayLabel(t) : hhmm(t));
-    const hover = times.map((t, i) => {
-      const x0 = n <= 1 ? 0 : X(i) - W / (n - 1) / 2;
-      const tip = `${daily ? dayLabel(t) : when(t)}\n` + series.map((s) => `${s.name}: ${s.values[i] == null ? "—" : fmt(s.values[i])}`).join("\n");
-      return `<rect x="${Math.max(0, x0).toFixed(1)}" y="0" width="${(W / Math.max(1, n - 1)).toFixed(1)}" height="${H}" fill="transparent"><title>${esc(tip)}</title></rect>`;
-    }).join("");
+    charts[id] = { times, series, fmt, daily, y: (v) => Y(v) / H, n };
     const legend = series.length > 1 ? `<div class="legend">${series.map((s) => `<span><i style="background:${s.color || "var(--brand)"}${s.dashed ? ";opacity:.6" : ""}"></i>${esc(s.name)}</span>`).join("")}</div>` : "";
+    const mid = Math.floor((n - 1) / 2);
     return `<div class="chart">${legend}<div class="ymax num">${esc(fmt(hi / 1.08))}</div>
+      <div class="hit" data-chart="${id}" style="position:relative">
       <svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}">
-      <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--brand)" stop-opacity=".26"/><stop offset="1" stop-color="var(--brand)" stop-opacity="0"/></linearGradient></defs>
-      ${grid}${paths}${hover}</svg>
-      <div class="xaxis num"><span>${esc(tl(times[0]))}</span><span>${esc(tl(times[Math.floor((n - 1) / 2)]))}</span><span>${esc(n > 1 ? tl(times[n - 1]) : "")}</span></div></div>`;
+      <defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#C8643F" stop-opacity=".26"/><stop offset="1" stop-color="#C8643F" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${paths}</svg><i class="cline" style="height:${H}px"></i><i class="cdot"></i><div class="ctip"></div></div>
+      <div class="xaxis num"><span>${esc(tl(times[0]))}</span>${n > 4 ? `<span>${esc(tl(times[Math.floor((n - 1) / 4)]))}</span>` : ""}<span>${esc(tl(times[mid]))}</span>${n > 4 ? `<span>${esc(tl(times[Math.floor(((n - 1) * 3) / 4)]))}</span>` : ""}<span>${esc(n > 1 ? tl(times[n - 1]) : "")}</span></div></div>`;
+  }
+
+  function wireCharts() {
+    document.querySelectorAll("[data-chart]").forEach((el) => {
+      const c = charts[el.dataset.chart];
+      if (!c) return;
+      const tip = el.querySelector(".ctip"), dot = el.querySelector(".cdot"), line = el.querySelector(".cline");
+      const hide = () => { tip.style.display = dot.style.display = line.style.display = "none"; };
+      el.addEventListener("mouseleave", hide);
+      el.addEventListener("mousemove", (e) => {
+        const r = el.getBoundingClientRect();
+        const i = Math.max(0, Math.min(c.n - 1, Math.round(((e.clientX - r.left) / r.width) * (c.n - 1))));
+        const v0 = c.series[0].values[i];
+        const x = c.n <= 1 ? 0 : (i / (c.n - 1)) * 100;
+        const rows = c.series.map((s) => `<div>${esc(s.name)}: <span class="num">${s.values[i] == null ? "—" : esc(c.fmt(s.values[i]))}</span></div>`).join("");
+        tip.innerHTML = `<span class="ter">${esc(c.daily ? dayLabel(c.times[i]) : when(c.times[i]))}</span>${c.series.length === 1 ? `<b class="num">${v0 == null ? "—" : esc(c.fmt(v0))}</b>` : rows}`;
+        const top = v0 == null ? 30 : c.y(v0) * 100;
+        tip.style.left = dot.style.left = line.style.left = x + "%";
+        tip.style.top = dot.style.top = top + "%";
+        tip.style.transform = `translate(${x < 15 ? "-10%" : x > 85 ? "-90%" : "-50%"}, calc(-100% - 12px))`;
+        tip.style.display = "block"; line.style.display = "block"; dot.style.display = v0 == null ? "none" : "block";
+      });
+    });
   }
 
   // perHour turns trend buckets into USD per hour, so the first and the
@@ -197,34 +238,39 @@
   const routeKey = () => { const r = route(); return r.view === "model" ? `model/${r.ns}/${r.name}` : r.page; };
 
   // ---------- shell ----------
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  }
+
   function shell(counts) {
     const r = route(), p = r.page, me = state.me || {};
-    const links = (cls) => PAGES.map((n) => {
+    const links = PAGES.map((n) => {
       let b = "";
       if (n === "approvals" && counts.pending) b = `<span class="badge">${counts.pending}</span>`;
       if (n === "problems" && counts.open) b = `<span class="badge crit">${counts.open}</span>`;
-      return `<a class="${cls} ${n === p ? "on" : ""}" href="#/${n}" ${n === p ? 'aria-current="page"' : ""}>${icon(n)}<span>${TITLES[n]}</span>${b}</a>`;
+      return `<a class="nav ${n === p ? "on" : ""}" href="#/${n}" aria-label="${TITLES[n]}" ${n === p ? 'aria-current="page"' : ""}>${icon(n, 20)}<span>${TITLES[n]}</span>${b}</a>`;
     }).join("");
     const user = me.loggedIn && me.user ? me.user : { name: "guest", role: "viewer" };
     const ranged = p === "overview" || p === "cost" || p === "models";
     const seg = ranged ? `<div class="seg" role="group" aria-label="Time range">${Object.keys(RANGES).map((k) => `<button data-range="${k}" class="${k === state.range ? "on" : ""}" aria-pressed="${k === state.range}">${k}</button>`).join("")}</div>` : "";
-    const dark = document.documentElement.dataset.theme === "dark";
-    const title = r.view === "model" ? `<a class="crumb" href="#/models">${icon("back", 16)}Models</a><h1>${esc(r.name)}</h1>` : `<h1>${TITLES[p]}</h1>`;
-    return `<div class="shell"><aside class="side">
-      <div class="brand">${logo()}Sophron</div>
-      <div class="cluster" title="Cluster"><span class="dot" id="clusterdot" style="color:var(--good)"></span>${esc(me.cluster || "cluster")}</div>
-      <nav aria-label="Main">${links("nav")}</nav>
-      <div class="sidecard"><div style="display:flex;gap:8px;align-items:center;font-weight:600">${icon("lock", 15, "var(--sage)")}${me.authEnabled ? "Approval mode" : "Read-only mode"}</div>
-        <div class="ter" style="margin-top:4px">${me.authEnabled ? "Fixes run only after an admin approves, within the policy." : "No admin password set: nothing can be approved. Run make admin-password."}</div>${me.version ? `<div class="ter" style="margin-top:8px;font-size:11.5px">Sophron ${esc(me.version)}</div>` : ""}</div>
-      <div class="me"><div class="avatar">${esc((user.name || "?")[0])}</div><div style="flex:1;min-width:0"><b>${esc(user.name)}</b><div class="ter" style="font-size:12px">${esc(user.role)}</div></div>
-        ${me.loggedIn ? `<button class="iconbtn" style="width:32px;height:32px" id="logout" title="Sign out" aria-label="Sign out">${icon("out", 16)}</button>` : me.authEnabled ? `<a href="#/login">Sign in</a>` : ""}</div>
-    </aside><div class="main"><div class="top">${title}${seg}
-      <div class="fresh ter" id="updated"></div>
-      <button class="iconbtn" id="theme" title="Light or dark" aria-label="Switch to ${dark ? "light" : "dark"} mode">${icon(dark ? "sun" : "moon", 17)}</button>
-      ${me.loggedIn ? `<button class="iconbtn mobile-only" id="logout2" title="Sign out" aria-label="Sign out">${icon("out", 16)}</button>` : ""}</div>
-      <nav class="mnav" aria-label="Main">${links("mlink")}</nav>
-      <div id="banner"></div>
-      <div class="content" id="content"><div class="boot">Loading…</div></div></div></div>`;
+    const name = user.name ? user.name[0].toUpperCase() + user.name.slice(1) : "";
+    const title = r.view === "model" ? `<a class="crumb" href="#/models">${icon("back", 16)}Models</a><h1>${esc(r.name)}</h1>`
+      : p === "overview" ? `<div class="date">${esc(new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))}</div><h1 class="hello">${greeting()}${name && me.loggedIn ? ", " + esc(name) : ""}</h1><p class="lede" id="lede"></p>`
+      : `<h1>${TITLES[p]}</h1>`;
+    const mode = me.authEnabled ? `<span class="mode" title="Fixes run only after an admin approves, within the policy.">${icon("lock", 15)}Approval mode</span>`
+      : `<span class="mode ro" title="No admin password set: nothing can be approved. Run make admin-password.">${icon("lock", 15)}Read-only</span>`;
+    const who = `${user.name} · ${user.role}${me.version ? ` · Sophron ${me.version}` : ""}`;
+    return `<div class="shell"><div class="wash" aria-hidden="true"></div>
+      <nav class="rail" aria-label="Main"><a class="home" href="#/overview" aria-label="Sophron overview">${mark(38)}</a>${links}<span class="sp"></span>
+        ${me.loggedIn ? `<button class="rbtn" id="logout" title="Sign out" aria-label="Sign out">${icon("out", 19)}</button>` : me.authEnabled ? `<a class="rbtn" href="#/login" title="Sign in" aria-label="Sign in">${icon("lock", 19)}</a>` : ""}
+        <span class="avatar" title="${esc(who)}">${esc((user.name || "?")[0])}</span></nav>
+      <div class="main"><header class="top"><div class="titles">${title}</div>
+        <div class="tools"><span class="fresh" id="updated"></span>${seg}
+          <span class="cluster" title="Cluster"><span class="dot" id="clusterdot" style="color:var(--good)"></span>${esc(me.cluster || "cluster")}</span>${mode}
+          ${me.loggedIn ? `<button class="iconbtn mobile-only" id="logout2" title="Sign out" aria-label="Sign out">${icon("out", 16)}</button>` : ""}</div></header>
+        <div id="banner"></div>
+        <div class="content" id="content"><div class="boot">Loading…</div></div></div></div>`;
   }
 
   function schedule() {
@@ -257,7 +303,10 @@
       if (c && !(a && c.contains(a) && a.matches("input, textarea, select"))) {
         const scroll = window.scrollY;
         c.innerHTML = html;
+        const l = document.getElementById("lede");
+        if (l) l.innerHTML = state.lede || "";
         wireContent();
+        wireCharts();
         window.scrollTo(0, scroll);
       }
       freshness(status);
@@ -276,7 +325,8 @@
     const age = status && status.lastRun ? secsSince(status.lastRun) : null;
     const stale = age != null && age > STALE_SECS;
     const err = status && status.error;
-    u.innerHTML = `<span class="dot" style="color:var(--${stale || err ? "warn" : "good"})"></span><span class="hide-sm">${age == null ? "Updated " + hhmm(new Date()) : age < 10 ? "Live" : "Data from " + ago(status.lastRun)}</span>`;
+    u.style.color = `var(--${stale || err ? "warn" : "good"})`;
+    u.innerHTML = `<span class="dot"></span><span>${age == null ? "Updated " + hhmm(new Date()) : age < 60 ? "Live" : "Data from " + ago(status.lastRun)}</span>`;
     if (dot) dot.style.color = `var(--${stale || err ? "warn" : "good"})`;
     if (b) b.innerHTML = stale ? `<div class="banner">${icon("clock", 16)}<span>Sophron hasn't collected data for ${dur(age)}. Numbers below may be out of date. Check <span class="mono">make collector-logs</span>.</span></div>`
       : err ? `<div class="banner">${icon("problems", 16)}<span>Last collection had an error: ${esc(err)}</span></div>` : "";
@@ -288,14 +338,6 @@
       document.querySelectorAll("[data-range]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
       render();
     }));
-    const t = document.getElementById("theme");
-    if (t) t.addEventListener("click", () => {
-      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
-      store.set("sophron-theme", next);
-      app.dataset.page = "";
-      render();
-    });
     const out = async () => { await safe(api("/logout", { method: "POST" }), null); state.me = null; location.hash = "#/overview"; render(); };
     ["logout", "logout2"].forEach((id) => { const lo = document.getElementById(id); if (lo) lo.addEventListener("click", out); });
   }
@@ -383,11 +425,11 @@
     const armed = state.armed[r.id];
     return `<div class="alert approve"><div class="grow">
       <div class="meta">${fixChip(r.status)}${r.severity ? sevChip(r.severity) : ""}<span class="ter">Fix #${r.id} · requested ${ago(r.requestedAt)}</span></div>
-      <div style="font-weight:600;font-size:15px;margin-top:8px">${esc(a.summary || "Change the workload")}</div>
+      <div class="h2" style="margin-top:10px">${esc(a.summary || "Change the workload")}</div>
       <div class="mut" style="margin-top:4px">Because: ${esc(r.title)}${a.namespace && a.workloadName ? ` · <a href="${modelHref(a.namespace, a.workloadName)}">open model</a>` : ""}</div>
       ${ev}
       <div class="kv"><span>Target</span><span class="mono">${esc(a.namespace)}/${esc((a.workloadKind || "").toLowerCase())}/${esc(a.workloadName)}${a.container ? " · " + esc(a.container) : ""}</span>
-        <span>Change</span><span class="mono">${esc(a.kind)}${a.value ? " → " + esc(a.value) : ""}</span></div>
+        <span>Change</span><span class="change"><span>${esc(a.kind)}</span>${a.value ? `${icon("arrow", 15, "var(--ter)")}<span class="to">${esc(a.value)}</span>` : ""}</span></div>
       ${canApprove ? `<input class="reason" id="reason-${r.id}" placeholder="Reason (optional, goes in the audit log)" aria-label="Reason for fix ${r.id}">` : `<div class="note" style="margin-top:10px">Sign in as admin to approve or deny.</div>`}
     </div><div class="actions">
       <button class="btn pri ${armed ? "armed" : ""}" data-decide="${r.id}:approve" ${canApprove ? "" : "disabled"}>${armed ? "Click again to apply" : "Approve fix"}</button>
@@ -411,45 +453,72 @@
       ]);
       const live = models.filter((m) => m.pods > 0);
       const crit = open.filter((f) => f.severity === "critical");
-      const now = [];
-      now.push(open.length ? `${plural(open.length, "open problem")}${crit.length ? ` (${crit.length} critical)` : ""}` : "no open problems");
-      if (pending.length) now.push(`${plural(pending.length, "fix", "fixes")} waiting for approval`);
-      if (sum) now.push(`spending ${money(sum.spendPerHour)}/hour, ${pct(sum.idleShare)} of it on idle capacity`);
       const busy = live.filter((m) => (m.capacityUsed || 0) > 0.9);
-      if (busy.length) now.push(`${busy.map((m) => m.workload).join(", ")} near peak capacity`);
+
+      // The line under the greeting: what needs you, then how things are.
+      const lede = [];
+      if (pending.length) lede.push(`<b>${plural(pending.length, "fix", "fixes")}</b> waiting for you`);
+      if (open.length) lede.push(`${plural(open.length, "open problem")}${crit.length ? ` (${crit.length} critical)` : ""}`);
+      if (busy.length) lede.push(`${esc(busy.map((m) => m.workload).join(", "))} near peak capacity`);
+      state.lede = (lede.length ? lede.join(" · ") + "." : "Everything is running normally.")
+        + (sum ? ` Spending ${money(sum.spendPerHour)} an hour, ${pct(sum.idleShare)} of it on idle capacity.` : "");
+
+      // Needs you: fixes to approve, then open problems without a fix waiting, then the best saving.
+      const can = state.me && state.me.canApprove;
       const byId = Object.fromEntries(open.map((f) => [f.id, f]));
-      const needs = [
-        ...pending.slice(0, 2).map((r) => fixCard(r, state.me && state.me.canApprove, byId[r.findingId])),
-        ...open.filter((f) => !pending.some((r) => r.findingId === f.id)).sort(bySeverity).slice(0, 3).map((f) =>
-          `<div class="alert ${f.severity === "critical" ? "" : "soft"}">${statusChip(f)}<div class="grow"><b>${esc(f.title)}</b><div class="mut" style="margin-top:3px">${esc(f.fix && f.fix.summary)}</div></div><a class="btn sec" href="#/problems">Details</a></div>`),
-      ].join("");
+      const fixes = pending.slice(0, 2).map((r) => {
+        const a = r.action || {}, f = byId[r.findingId], armed = state.armed[r.id];
+        return `<div class="need fix"><div class="meta">${fixChip(r.status)}${r.severity ? sevChip(r.severity) : ""}<span class="ter">Fix #${r.id} · ${ago(r.requestedAt)}</span></div>
+          <h3>${esc(a.summary || "Change the workload")}</h3><div class="d">Because: ${esc(r.title)}</div>
+          ${f && (f.evidence || []).length ? `<div class="d">${esc(f.evidence[0])}</div>` : ""}
+          <div class="change" style="margin-top:10px"><span>${esc(a.namespace)}/${esc(a.workloadName)}</span>${a.value ? `${icon("arrow", 15, "var(--ter)")}<span class="to">${esc(a.value)}</span>` : ""}</div>
+          ${can ? `<input class="reason" id="reason-${r.id}" placeholder="Reason (optional, for the audit log)" aria-label="Reason for fix ${r.id}">` : ""}
+          <div class="acts"><button class="btn pri ${armed ? "armed" : ""}" data-decide="${r.id}:approve" ${can ? "" : "disabled"}>${armed ? "Click again to apply" : "Approve fix"}</button>
+            <button class="btn sec" data-decide="${r.id}:deny" ${can ? "" : "disabled"}>Deny</button><a class="btn link" href="#/approvals">Details</a></div>
+          ${can ? "" : `<div class="note" style="margin-top:8px">Sign in as admin to approve or deny.</div>`}</div>`;
+      });
+      const probs = open.filter((f) => !pending.some((r) => r.findingId === f.id)).sort(bySeverity).slice(0, 3).map((f) =>
+        `<div class="need">${statusChip(f)}<div class="t">${esc(f.title)}</div><div class="d">${esc((f.fix && f.fix.summary) || f.summary)}</div><a class="more" href="#/problems" style="display:inline-block;margin-top:6px">Details</a></div>`);
+      const save = savings.slice(0, fixes.length + probs.length ? 1 : 2).map((x) =>
+        `<div class="need"><span class="chip good"><span class="dot"></span>saving</span><div class="t">${esc(x.title)}</div><div class="d">${esc(x.detail)}${x.savingPerMonth > 0 ? ` Saves <b class="num" style="color:var(--good)">${money(x.savingPerMonth, 0)}/month</b>.` : ""}</div></div>`);
+      const calm = fixes.length || probs.length ? "" : `<div class="calm"><span class="kicon">${icon("check", 18)}</span><div><b>Nothing needs you</b><div class="d mut" style="font-size:13px">No open problems and no fixes waiting.</div></div></div>`;
+
+      // Chart: model spend, tokens or cost per 1M tokens.
+      const tab = state.tab.ochart || "spend";
+      const daily = trendRange() === "7d";
+      const times = trend.map((p) => p.time);
+      const view = {
+        spend: { name: "Model spend", big: money(sum && sum.modelCostPerHour), unit: "/hour now", values: perHour(trend), fmt: (v) => money(v) + "/h" },
+        tokens: { name: "Tokens produced", big: num(sum && sum.outputTokensInWindow / 1e6, 2) + "M", unit: `in the last ${state.range}`, values: perHour(trend, "outputTokens").map((v) => (v == null ? null : v / 1e6)), fmt: (v) => num(v, 2) + "M/h" },
+        cpm: { name: "Cost per 1M tokens", big: money(sum && sum.costPer1MOutputTokens), unit: `last ${state.range}`, values: trend.map((p) => p.costPer1MOutputTokens), fmt: (v) => money(v) },
+      }[tab] || {};
+      const ctabs = `<div class="tabs" role="tablist">${[["spend", "Spend"], ["tokens", "Tokens"], ["cpm", "$ / 1M tokens"]].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-tab="ochart:${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
+
       const other = sum ? Math.max(0, sum.spendPerHour - sum.modelCostPerHour - sum.idleCostPerHour) : 0;
       const split = sum && sum.spendPerHour > 0 ? `<div class="stack" style="margin-top:14px" title="models · other pods · idle">
-          <i style="width:${(sum.modelCostPerHour / sum.spendPerHour) * 100}%;background:var(--brand)"></i><i style="width:${(other / sum.spendPerHour) * 100}%;background:var(--sage)"></i></div>
-          <div class="legend" style="margin-top:8px"><span><i style="background:var(--brand)"></i>models ${money(sum.modelCostPerHour)}/h</span><span><i style="background:var(--sage)"></i>other ${money(other)}/h</span><span><i style="background:var(--raised);border:1px solid var(--line2)"></i>idle ${money(sum.idleCostPerHour)}/h</span></div>` : "";
-      const saved = savings.reduce((a, s) => a + (s.savingPerMonth || 0), 0);
-      return `<div class="summary">${icon("spark", 17, "var(--brand)")}<span><b>Right now:</b> ${esc(now.join(" · "))}.</span></div>
-        ${needs}
-        <div class="row">
-          <div class="card pad kpi" style="flex:1.5"><div class="label">Month forecast</div>
-            <div class="value" style="font-size:34px">${money(sum && sum.monthForecast, 0)}</div><div class="sub">${money(sum && sum.spendPerHour)}/hour across ${sum ? plural(sum.nodes, "node") : "—"}${sum && sum.estimatedNodes ? ` · ${sum.estimatedNodes} estimated` : ""}</div>${split}</div>
-          <div class="card pad kpi grow"><div class="label">Cost per 1M tokens</div><div class="value">${money(sum && sum.costPer1MOutputTokens)}</div><div class="sub">output tokens, all models, last ${state.range}</div></div>
-          <div class="card pad kpi grow"><div class="label">Models serving</div><div class="value">${sum ? sum.modelsServing : "—"} <span class="ter" style="font-size:16px">of ${sum ? sum.models : "—"}</span></div><div class="sub">${open.length ? plural(open.length, "open problem") : "all healthy"}</div></div>
-          <div class="card pad kpi grow"><div class="label">Could save</div><div class="value" style="color:var(--good)">${saved > 0 ? money(saved, 0) : "—"}<span class="ter" style="font-size:15px">${saved > 0 ? "/mo" : ""}</span></div><div class="sub">${savings.length ? plural(savings.length, "suggestion") : "no suggestions yet"}</div></div>
+          <i style="width:${(sum.modelCostPerHour / sum.spendPerHour) * 100}%;background:#fff"></i><i style="width:${(other / sum.spendPerHour) * 100}%;background:rgba(255,255,255,.55)"></i></div>
+          <div class="legend" style="margin:8px 0 0;gap:4px 10px;font-size:12px"><span><i style="background:#fff"></i>models ${money(sum.modelCostPerHour)}</span><span><i style="background:rgba(255,255,255,.55)"></i>other ${money(other)}</span><span><i style="background:transparent"></i>idle ${money(sum.idleCostPerHour)}</span></div>` : "";
+      const saved = savings.reduce((a, x) => a + (x.savingPerMonth || 0), 0);
+      return `<div class="kpis">
+          <div class="card pad kpi hot"><div class="label">Month forecast<span class="kicon">${icon("cost", 18)}</span></div>
+            <div class="value">${money(sum && sum.monthForecast, 0)}</div><div class="sub">${money(sum && sum.spendPerHour)}/hour across ${sum ? plural(sum.nodes, "node") : "—"}${sum && sum.estimatedNodes ? ` · ${sum.estimatedNodes} estimated` : ""}</div>${split}</div>
+          <div class="card pad kpi"><div class="label">Cost per 1M tokens<span class="kicon">${icon("token", 18)}</span></div><div class="value">${money(sum && sum.costPer1MOutputTokens)}</div><div class="sub">output tokens, all models, last ${state.range}</div></div>
+          <div class="card pad kpi"><div class="label">Models serving<span class="kicon">${icon("models", 18)}</span></div><div class="value">${sum ? sum.modelsServing : "—"} <small>of ${sum ? sum.models : "—"}</small></div><div class="sub">${open.length ? plural(open.length, "open problem") : "all healthy"}</div></div>
+          <div class="card pad kpi"><div class="label">Could save<span class="kicon good">${icon("piggy", 18)}</span></div><div class="value" style="color:var(--good)">${saved > 0 ? money(saved, 0) : "—"}<small>${saved > 0 ? "/mo" : ""}</small></div><div class="sub">${savings.length ? plural(savings.length, "suggestion") : "no suggestions yet"}</div></div>
         </div>
-        <div class="row">
-          <div class="card grow" style="flex:2.1;overflow:hidden"><div class="cardhead"><div class="h2">Models</div><a href="#/models">View all →</a></div>${modelRows(live.slice(0, 6), open, false)}</div>
-          <div class="col">
-            <div class="card pad"><div style="display:flex;justify-content:space-between;gap:10px"><div class="h2">Cost per 1M tokens</div><span class="num" style="font-weight:600">${money(sum && sum.costPer1MOutputTokens)}</span></div>
-              <div class="sub2" style="margin-bottom:8px">All models, ${trendRange() === "7d" ? "per day" : "per hour"}, last ${trendRange()}</div>
-              ${chart({ times: trend.map((p) => p.time), series: [{ name: "$ / 1M tokens", values: trend.map((p) => p.costPer1MOutputTokens) }], height: 110, fmt: (v) => money(v), label: "cost per 1M tokens", daily: trendRange() === "7d" })}</div>
-            <div class="card pad"><div style="display:flex;justify-content:space-between"><div class="h2">Top savings</div><a href="#/cost">All →</a></div>
-              ${savings.length ? `<div class="list" style="margin-top:4px">${savings.slice(0, 3).map((s) => `<div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(s.title)}</span><b class="num" style="color:var(--good);white-space:nowrap">${s.savingPerMonth > 0 ? money(s.savingPerMonth, 0) + "/mo" : "reliability"}</b></div>`).join("")}</div>`
-                : `<div class="note" style="margin-top:6px">No savings yet. Suggestions need a few hours of history.</div>`}</div>
-          </div></div>
-        <div class="card" style="overflow:hidden"><div class="cardhead"><div class="h2">Recent activity</div><a href="#/activity">All →</a></div>
-          ${log.length ? `<div class="feed">${log.slice(0, 6).map((e) => `<div>${auditChip(e.event)}<span class="grow"><b>${esc(e.actor)}</b> <span class="mut">${esc(e.detail || e.target)}</span></span><span class="ter nowrap">${ago(e.at)}</span></div>`).join("")}</div>`
-            : `<div class="empty" style="padding:22px">Nothing yet. Fix requests, approvals and sign-ins show up here.</div>`}</div>`;
+        <div class="ov">
+          <div class="card pad"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;margin-bottom:22px">
+              <div><div class="h2">${view.name}</div><div class="big">${view.big} <small>${esc(view.unit)}</small></div></div>${ctabs}</div>
+            ${chart({ times, series: [{ name: view.name, values: view.values || [] }], height: 290, fmt: view.fmt, label: view.name, daily })}</div>
+          <div class="card needs"><div class="cardhead"><div class="h2">Needs you</div><a href="#/problems">All problems</a></div>
+            <div>${fixes.join("")}${probs.join("")}${calm}${save.join("")}</div></div>
+        </div>
+        <div class="ov">
+          <div class="card" style="overflow:hidden"><div class="cardhead"><div class="h2">Models</div><a href="#/models">View all</a></div>${modelRows(live.slice(0, 6), open, false)}</div>
+          <div class="card" style="overflow:hidden"><div class="cardhead"><div class="h2">Recent activity</div><a href="#/activity">All</a></div>
+            ${log.length ? `<div class="feed">${log.slice(0, 6).map((e) => `<div>${auditChip(e.event)}<span class="grow"><b>${esc(e.actor)}</b> <span class="mut">${esc(e.detail || e.target)}</span></span><span class="ter nowrap">${ago(e.at)}</span></div>`).join("")}</div>`
+              : `<div class="empty" style="padding:22px">Nothing yet. Fix requests, approvals and sign-ins show up here.</div>`}</div>
+        </div>`;
     },
 
     async models({ open }) {
@@ -653,14 +722,14 @@
       return `<path d="M-20 ${y} C 190 ${y - a}, 340 ${y + a}, 530 ${y - a / 2} S 800 ${y + a / 3}, 800 ${y}" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-width="1.2"/>`; }).join("");
     const me = state.me || {};
     app.innerHTML = `<div class="login"><div class="art"><svg class="lines" viewBox="0 0 760 900" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
-      <div class="brand" style="position:relative;color:inherit">${logo(34)}Sophron</div>
-      <h2>Every problem has a price.<br>Every fix has a receipt.</h2>
+      <div style="color:#fff">${wordmark("", true)}</div>
+      <h2>Every problem has a&nbsp;price<i class="stop">.</i><br>Every fix has a&nbsp;receipt<i class="stop">.</i></h2>
       <p>Cost, health and safe fixes for the LLMs you run on Kubernetes. Runs in your cluster; nothing leaves it.</p>
       <div class="receipt"><div style="display:flex;gap:10px;align-items:center"><span class="chip good">${icon("check", 14)}verified</span><b>Fix applied</b></div>
         <div class="kv"><span>Change</span><span>memory 512Mi → 768Mi</span><span>Approved by</span><span>an admin</span><span>Outage cost</span><span>$0.07 over 12 min</span></div></div></div>
-      <div class="form"><div>
-        <div class="brand mobile-only" style="padding-left:0">${logo(30)}Sophron</div>
-        <div class="display" style="font-size:28px;font-weight:600">Welcome back</div>
+      <div class="form"><div class="wash" aria-hidden="true"></div><div>
+        ${wordmark("mobile-only")}
+        <div class="display" style="font-size:30px;font-weight:700">Welcome back</div>
         <div class="mut" style="margin-top:6px">Sign in to <b>${esc(me.cluster || "Sophron")}</b></div>
         ${me.authEnabled === false ? `<div class="card pad" style="margin-top:24px"><b>Sign-in isn't set up</b><div class="mut" style="margin-top:6px">No admin password exists yet, so the dashboard is read-only. Run <span class="mono">make admin-password</span> on the lab machine.</div><a class="btn sec" style="margin-top:14px" href="#/overview">Continue read-only</a></div>` : `
         <form id="loginform"><div class="field"><label for="name">Name</label><input id="name" autocomplete="username" value="admin" required></div>
@@ -689,8 +758,7 @@
   }
 
   // ---------- start ----------
-  const saved = store.get("sophron-theme");
-  document.documentElement.dataset.theme = saved || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.body.insertAdjacentHTML("afterbegin", LENS);
   window.addEventListener("hashchange", () => { app.dataset.page = ""; window.scrollTo(0, 0); render(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && app.dataset.page !== "login") render(); });
   render();
