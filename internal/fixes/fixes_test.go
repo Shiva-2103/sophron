@@ -231,3 +231,46 @@ func TestFollowUpWhenActionChanges(t *testing.T) {
 		t.Errorf("want only the last step verified, got %+v", v)
 	}
 }
+
+func TestMemoryLimitGuards(t *testing.T) {
+	ctx := context.Background()
+	a := rules.Action{Kind: rules.ActionSetMemoryLimit, Namespace: "llm", WorkloadKind: "Deployment", WorkloadName: "llm-server", Container: "llama-server"}
+
+	// More than four times the current limit is refused.
+	k := fixes.KubeApplier{Client: fake.NewClientset(deployment("1", "512Mi"))}
+	a.Value = "4Gi"
+	if _, err := k.Apply(ctx, a); err == nil || !strings.Contains(err.Error(), "4 times") {
+		t.Errorf("a jump to 8x should be refused: %v", err)
+	}
+	a.Value = "2Gi"
+	if _, err := k.Apply(ctx, a); err != nil {
+		t.Errorf("4x is allowed: %v", err)
+	}
+
+	// No limit at all: adding one could make things worse, so refuse.
+	d := deployment("1", "512Mi")
+	d.Spec.Template.Spec.Containers[0].Resources.Limits = nil
+	k = fixes.KubeApplier{Client: fake.NewClientset(d)}
+	a.Value = "768Mi"
+	if _, err := k.Apply(ctx, a); err == nil || !strings.Contains(err.Error(), "no memory limit") {
+		t.Errorf("must not add a limit where none was set: %v", err)
+	}
+}
+
+func TestDecisionFinishesWhenTheCallerGoesAway(t *testing.T) {
+	m, db, ap := newManager(t, fixes.Policy{Default: fixes.ModeApprove, Namespaces: []string{"llm"}})
+	if err := m.Notify(context.Background(), rules.Event{Type: rules.EventOpened, Finding: oomFinding(3)}); err != nil {
+		t.Fatal(err)
+	}
+	pending, _ := db.Fixes(context.Background(), fixes.StatusPending, 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the browser tab closed before the request was handled
+	r, err := m.Approve(ctx, pending[0].ID, "shiva", "")
+	if err != nil || len(ap.applied) != 1 {
+		t.Fatalf("approve with a cancelled caller: %v, applied %d", err, len(ap.applied))
+	}
+	stored, _ := db.Fix(context.Background(), r.ID)
+	if stored.Status != fixes.StatusApplied {
+		t.Errorf("the result must be recorded, got %q", stored.Status)
+	}
+}

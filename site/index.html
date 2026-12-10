@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sophron</title>
+<meta name="claude:search" content="Landing page for Sophron, an open-source tool that shows what self-hosted LLMs on Kubernetes cost, explains what broke and fixes it only after you approve. Light, warm design with a grainy terracotta glow, frosted-glass cards, a dashboard card that tilts up as you scroll, a looping recording of a fix being approved, a short FAQ and a sand-dune closing card. Similar to a simple SaaS or open-source homepage.">
+<meta name="description" content="Sophron watches your self-hosted LLMs on Kubernetes, tells you what they cost, explains what broke, and fixes it only after you approve. Open source.">
+<meta property="og:title" content="Sophron: every problem has a price, every fix has a receipt">
+<meta name="theme-color" content="#FBF8F4">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" href="fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="sections.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E07C55"/><stop offset="1" stop-color="#A9472A"/></linearGradient>
+  <mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M0-10C.9-3 3-.9 10 0 3 .9.9 3 0 10-.9 3-3 .9-10 0-3-.9-.9-3 0-10Z" transform="translate(32 32) scale(1.5)" fill="#000"/></mask>
+  <symbol id="lens" viewBox="5 5 54 54"><circle cx="32" cy="32" r="27" fill="url(#kg)" mask="url(#lm)"/></symbol>
+  <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#kg)"/><circle cx="32" cy="32" r="18.5" fill="#FFF8F2"/><path d="M0-10C.9-3 3-.9 10 0 3 .9.9 3 0 10-.9 3-3 .9-10 0-3-.9-.9-3 0-10Z" transform="translate(32 32) scale(1.03)" fill="#B9572F"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M14.8 9.2c-.4-.9-1.5-1.4-2.8-1.4-1.6 0-2.7.8-2.7 2s1.1 1.6 2.7 2 2.8.9 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.8-1.5M12 6.2v1.6M12 16.4V18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cursor" viewBox="0 0 24 24"><path d="M5 3.5 19 12l-6.3 1.4L9.5 19.5z" fill="#1C1B19" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<header class="nav">
+  <div class="navbar glass">
+    <a class="brand" href="#top" aria-label="Sophron home"><span class="wm">s<svg class="o" aria-hidden="true"><use href="#lens"/></svg>phron</span></a>
+    <nav class="links" id="links" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/Shiva-2103/sophron#readme">Docs</a>
+      <a href="https://github.com/Shiva-2103/sophron">GitHub</a>
+    </nav>
+    <a class="btn pri sm" href="#install">Get started</a>
+  </div>
+</header>
+
+<main id="top">
+<!-- Hero, as in the light mock-up -->
+<section class="hero">
+  <div class="glow" aria-hidden="true">
+    <i style="width:62vw;height:46vw;left:-14vw;top:-20vw;background:radial-gradient(closest-side,#F4A97Acc,#F4A97A00)"></i>
+    <i style="width:56vw;height:44vw;right:-16vw;top:-12vw;background:radial-gradient(closest-side,#E8845Eaa,#E8845E00);animation-delay:-7s"></i>
+    <i style="width:40vw;height:30vw;left:30vw;top:6vw;background:radial-gradient(closest-side,#F7C98B88,#F7C98B00);animation-delay:-13s"></i>
+    <b class="flutes"></b>
+  </div>
+  <div class="wrap herotext">
+    <span class="pill glass">Open source · runs in your cluster · nothing leaves</span>
+    <h1>Every problem has a&nbsp;price<i class="stop">.</i><br><span>Every fix has a&nbsp;receipt<i class="stop">.</i></span></h1>
+    <p class="lede">Sophron watches your self-hosted LLMs on Kubernetes, tells you what they cost, explains what broke, and fixes it only after you approve.</p>
+    <div class="ctas">
+      <button class="btn pri" data-copy="cmd" data-label="helm install sophron"><span>helm install sophron</span><svg class="ico"><use href="#i-copy"/></svg></button>
+      <a class="btn glass" href="#how">See it work<span class="round"><svg class="ico"><use href="#i-arrow"/></svg></span></a>
+    </div>
+  </div>
+
+  <div class="wrap stagewrap">
+    <div class="stage" id="stage">
+      <div class="board glass" id="board" role="img" aria-label="Sophron dashboard on sample data: spend this month $1,284, cost per 1M tokens $0.98, 3 of 4 models healthy, 1 fix waiting; four models with their status, speed and cost">
+        <div class="kpis">
+          <div><span>Spend this month</span><b>$1,284</b></div>
+          <div><span>Cost per 1M tokens</span><b>$0.98</b></div>
+          <div><span>Models healthy</span><b>3 of 4</b></div>
+          <div class="hot"><span>Waiting for you</span><b>1 fix</b></div>
+        </div>
+        <div class="rows">
+          <div class="r"><b>llm/llama-3-8b</b><span class="chip good"><span class="dot"></span>healthy</span><span class="n spd">412 tok/s</span><span class="n">$0.61 / 1M</span></div>
+          <div class="r"><b>llm/llm-server</b><span class="chip crit">▲ OOM killed</span><span class="n spd">0 tok/s</span><span class="n acc">fix waiting</span></div>
+          <div class="r"><b>chat/qwen-7b</b><span class="chip warn"><span class="dot"></span>queue backing up</span><span class="n spd">288 tok/s</span><span class="n">$0.88 / 1M</span></div>
+          <div class="r"><b>search/embed-small</b><span class="chip good"><span class="dot"></span>healthy</span><span class="n spd">1,940 tok/s</span><span class="n">$0.04 / 1M</span></div>
+        </div>
+        <p class="sample">Sample data</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Where it runs -->
+<section class="runs" aria-label="Where Sophron runs">
+  <div class="wrap">
+    <p class="center lede small">Runs on any Kubernetes. Works with what you already run.</p>
+    <div class="marquee"><ul>
+      <li>Kubernetes</li><li>Amazon EKS</li><li>Azure AKS</li><li>Google GKE</li><li>k3s</li><li>OpenShift</li><li>kind</li><li>vLLM</li><li>llama.cpp</li><li>Prometheus</li><li>Slack</li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- Three points -->
+<section class="band" aria-labelledby="three">
+  <div class="wrap">
+    <div class="head"><h2 id="three">Three things, done well</h2></div>
+    <div class="three">
+      <article class="pt glass"><span class="badge"><svg class="ico"><use href="#i-coin"/></svg></span><h3>What it costs</h3><p>Every model, priced per hour and per 1M tokens. Idle capacity too.</p></article>
+      <article class="pt glass"><span class="badge"><svg class="ico"><use href="#i-eye"/></svg></span><h3>What broke</h3><p>OOM kills, crash loops, stuck rollouts. In plain words, with the evidence.</p></article>
+      <article class="pt glass"><span class="badge"><svg class="ico"><use href="#i-check"/></svg></span><h3>Fixed when you say yes</h3><p>Approve in Slack or the dashboard. Every fix gets a receipt.</p></article>
+    </div>
+  </div>
+</section>
+
+<!-- How it works: a recording that plays in the page -->
+<section class="band how" id="how" aria-labelledby="howt">
+  <div class="wrap">
+    <div class="head"><h2 id="howt">Watch it fix an OOM loop</h2><p class="lede">Detect. Approve. Verified.</p></div>
+    <div class="player glass" id="player">
+      <div class="pbar"><span></span><span></span><span></span><em>sophron · llm/llm-server</em></div>
+      <div class="screen" id="screen" aria-live="polite">
+        <!-- Scene 1: detect -->
+        <div class="scene on" data-s="0">
+          <div class="mrow"><b>llm/llm-server</b><span class="chip crit">▲ OOM killed</span><span class="n">0 tok/s</span></div>
+          <div class="finding">
+            <h3>llm-server ran out of memory 3 times</h3>
+            <ul><li>last exit: OOMKilled</li><li>memory limit: 512Mi</li><li>restarts in 10 min: 3</li></ul>
+            <p>Suggested fix: raise the memory limit to <b>768Mi</b>.</p>
+          </div>
+        </div>
+        <!-- Scene 2: approve in Slack -->
+        <div class="scene" data-s="1">
+          <div class="slack">
+            <div class="who"><svg class="mark sm"><use href="#logo"/></svg><b>Sophron</b><span class="app">App</span><span class="t">#sre-alerts</span></div>
+            <p class="ttl"><span class="chip crit">▲ Critical</span> llm-server is being OOM-killed</p>
+            <p>Sophron can do this for you: raise the memory limit of <code>llama-server</code> from 512Mi to 768Mi.</p>
+            <div class="sbtns"><span class="sb yes" id="approve">Approve fix</span><span class="sb">Deny</span></div>
+            <p class="done" id="done"><svg class="ico"><use href="#i-check"/></svg>Fix #5 approved by shiva and applied</p>
+          </div>
+        </div>
+        <!-- Scene 3: receipt -->
+        <div class="scene" data-s="2">
+          <div class="mrow"><b>llm/llm-server</b><span class="chip good"><span class="dot"></span>healthy</span><span class="n">146 tok/s</span></div>
+          <div class="receipt">
+            <div class="rh"><span class="chip good"><svg class="ico" style="width:14px"><use href="#i-check"/></svg>Verified</span><b>Resolved</b></div>
+            <dl><dt>Change</dt><dd>memory 512Mi → 768Mi</dd><dt>Changed with</dt><dd>sophron</dd><dt>Approved by</dt><dd>shiva</dd><dt>Audit</dt><dd>hash chain intact</dd></dl>
+          </div>
+        </div>
+        <svg class="cursor" id="cursor" aria-hidden="true"><use href="#i-cursor"/></svg>
+      </div>
+      <div class="steps" role="tablist" aria-label="Steps">
+        <button role="tab" class="on" data-go="0"><i><b></b></i><span>1 · Detect</span></button>
+        <button role="tab" data-go="1"><i><b></b></i><span>2 · Approve</span></button>
+        <button role="tab" data-go="2"><i><b></b></i><span>3 · Receipt</span></button>
+      </div>
+    </div>
+    <p class="center note">Based on our lab test, shortened. Real runs can take a few minutes, and may need more than one step.</p>
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="band" id="faq" aria-labelledby="faqt">
+  <div class="wrap faq">
+    <div class="head"><h2 id="faqt">Questions</h2></div>
+    <div class="qs">
+      <details open><summary>Does any data leave my cluster?</summary><p>No. Sophron is one pod in your cluster. If you add Slack, alerts go to your own workspace.</p></details>
+      <details><summary>Which Kubernetes?</summary><p>Any Kubernetes with Prometheus: EKS, AKS, GKE, OpenShift, k3s or your own servers. One Helm chart for all of them.</p></details>
+      <details><summary>Can it change things without me?</summary><p>Not by default. Every fix waits for an admin, and only runs in namespaces you list.</p></details>
+      <details><summary>Do I need a GPU?</summary><p>No. It works with models on CPU or GPU, served by vLLM, llama.cpp or any pod you label.</p></details>
+      <details><summary>Is it free?</summary><p>Yes. Open source under Apache-2.0.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- Closing card: sand dunes -->
+<section class="band endwrap" id="install">
+  <div class="wrap">
+    <div class="end">
+      <svg class="dunes" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBE3CC"/><stop offset="1" stop-color="#F3B27F"/></linearGradient>
+          <linearGradient id="d1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0A86E"/><stop offset="1" stop-color="#DB7A45"/></linearGradient>
+          <linearGradient id="d2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D87239"/><stop offset="1" stop-color="#B5532F"/></linearGradient>
+          <linearGradient id="d3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B9562C"/><stop offset="1" stop-color="#7E3518"/></linearGradient>
+        </defs>
+        <rect width="1200" height="520" fill="url(#sky)"/>
+        <path d="M0 250 C 220 170 420 300 640 230 S 1020 150 1200 210 V520 H0Z" fill="url(#d1)"/>
+        <path d="M0 340 C 260 270 470 390 760 320 S 1080 280 1200 330 V520 H0Z" fill="url(#d2)"/>
+        <path d="M0 430 C 300 380 560 470 860 410 S 1120 390 1200 420 V520 H0Z" fill="url(#d3)"/>
+      </svg>
+      <div class="endin">
+        <h2>Run your own models like you mean it</h2>
+        <p>One command. Five minutes. Nothing leaves your cluster.</p>
+        <div class="cmd glass"><code id="cmd">helm install sophron oci://ghcr.io/shiva-2103/charts/sophron --version 0.1.3 -n sophron --create-namespace</code><button class="copy" data-copy="cmd" data-label="Copy"><svg class="ico" style="width:16px"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+        <a class="btn glass" href="https://github.com/Shiva-2103/sophron"><svg class="ico"><use href="#i-star"/></svg>Star on GitHub<span class="round"><svg class="ico"><use href="#i-arrow"/></svg></span></a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap fin">
+    <a class="brand" href="#top" aria-label="Sophron home"><span class="wm">s<svg class="o" aria-hidden="true"><use href="#lens"/></svg>phron</span></a>
+    <nav aria-label="Footer"><a href="#how">How it works</a><a href="#faq">FAQ</a><a href="https://github.com/Shiva-2103/sophron#readme">Docs</a><a href="https://github.com/Shiva-2103/sophron/releases">Releases</a><a href="https://github.com/Shiva-2103/sophron">GitHub</a></nav>
+    <p>© 2026 Sophron · Apache-2.0</p>
+  </div>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

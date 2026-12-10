@@ -1,5 +1,10 @@
 # Sophron
 
+[![ci](https://github.com/Shiva-2103/sophron/actions/workflows/ci.yml/badge.svg)](https://github.com/Shiva-2103/sophron/actions/workflows/ci.yml)
+[![codeql](https://github.com/Shiva-2103/sophron/actions/workflows/codeql.yml/badge.svg)](https://github.com/Shiva-2103/sophron/actions/workflows/codeql.yml)
+[![release](https://img.shields.io/github/v/release/Shiva-2103/sophron)](https://github.com/Shiva-2103/sophron/releases)
+[![license](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 Prudent operations for self-hosted LLMs on Kubernetes.
 
 *Sophron* (σώφρων) is Greek for "prudent". Kubernetes is the helmsman that steers your workloads. Sophron keeps your self-hosted LLMs cheap, healthy and safe to change.
@@ -63,9 +68,9 @@ All settings: [`charts/sophron/values.yaml`](charts/sophron/values.yaml).
 
 No cluster? `make demo` runs the real dashboard on a day of sample data at http://localhost:8090 (admin / demo-password-1; needs Go).
 
-| Overview | One model | Cost (dark) |
+| Overview | One model | Cost |
 |---|---|---|
-| ![Overview](docs/assets/dashboard-overview.png) | ![Model page](docs/assets/dashboard-model.png) | ![Cost page](docs/assets/dashboard-cost-dark.png) |
+| ![Overview](docs/assets/dashboard-overview.png) | ![Model page](docs/assets/dashboard-model.png) | ![Cost page](docs/assets/dashboard-cost.png) |
 
 ![How Sophron works](docs/assets/overview.png)
 
@@ -102,6 +107,8 @@ Teams running their own LLMs on Kubernetes keep asking three questions:
 | [Roadmap](docs/ROADMAP.md) | What we build, phase by phase |
 | [Workflow](docs/WORKFLOW.md) | Branches, commits and PRs |
 | [Learning notes](docs/learning/) | What we built, how, and why |
+| [Contributing](CONTRIBUTING.md) | Run it locally, send a pull request |
+| [Security](SECURITY.md) | Report a vulnerability; how Sophron stays safe |
 
 ## License
 

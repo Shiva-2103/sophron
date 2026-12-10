@@ -149,7 +149,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, auth.ErrTooManyAttempts) {
 			code = http.StatusTooManyRequests
 		}
-		s.audit(r.Context(), body.Name, "login.failed", "dashboard", clientAddr(r))
+		s.audit(r.Context(), clip(body.Name, 64), "login.failed", "dashboard", clientAddr(r))
 		writeJSON(w, code, map[string]string{"error": err.Error()})
 		return
 	}
@@ -178,6 +178,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct{ Reason string }
 	_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body)
+	body.Reason = clip(strings.TrimSpace(body.Reason), 500)
 	var req fixes.Request
 	switch r.PathValue("decision") {
 	case "approve":
@@ -211,6 +212,14 @@ func (s *Server) audit(ctx context.Context, actor, event, target, detail string)
 	_ = s.AuditWriter.AppendAudit(ctx, fixes.AuditEntry{At: time.Now().UTC(), Actor: actor, Event: event, Target: target, Detail: detail})
 }
 
+// clip shortens text a caller sent before it goes into the audit log.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
 func clientAddr(r *http.Request) string {
 	if i := strings.LastIndex(r.RemoteAddr, ":"); i > 0 {
 		return "from " + r.RemoteAddr[:i]
@@ -226,7 +235,17 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+		if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		// Answers carry costs and sign-in state: never cache them.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("Cache-Control", "no-store")
+		}
 
 		u, ok := s.Auth.UserFrom(r)
 		if ok {

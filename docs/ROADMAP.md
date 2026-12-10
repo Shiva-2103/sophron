@@ -16,8 +16,8 @@ Timing assumes 8 to 10 hours a week.
 
 Week 1
 
-- [ ] Repo with license, README and docs
-- [ ] Plan merged into `main`
+- [x] Repo with license, README and docs
+- [x] Plan merged into `main`
 - [ ] Project board with Phase 1 issues
 
 Learn: open-source repo setup, working with pull requests
@@ -78,13 +78,16 @@ Learn: Kubernetes FinOps, GPU memory math, quantization
 
 Weeks 13 to 16. Something strangers can install.
 
-- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup; light and dark (`make dashboard`, `make demo`)
+- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup (`make dashboard`, `make demo`)
 - [x] Sign-in with admin and viewer roles
 - [x] Helm chart (`charts/sophron`), linted and rendered in CI
 - [x] Doctor: setup checks with the fix for each (`make doctor`, Setup page)
 - [x] Dashboard polish: model detail page (charts, pods, history, API comparison), phone layout, data freshness, confirm-to-approve, browser-tested
-- [ ] `helm install` tested on a fresh cluster (needs a published image)
-- [ ] Release v0.1.0 and share it
+- [x] `helm install` tested on a fresh cluster (CI does it on every pull request)
+- [x] Release v0.1.0 (now v0.1.3)
+- [x] Dashboard redesign: icon rail, "Needs you" on the overview, the website's look
+- [x] Security pass: sign-in limits, safer fixes, more headers, govulncheck, CodeQL, signed releases, browser test in CI
+- [ ] Share it
 - [ ] 10 people outside us have tried it
 
 Learn: Helm chart design, releases, building in public

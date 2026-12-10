@@ -1,0 +1,13 @@
+name: Idea or feature request
+description: Something Sophron could do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Sophron to do?
