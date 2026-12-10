@@ -243,6 +243,10 @@ func (m *Manager) Deny(ctx context.Context, id int64, user, reason string) (Requ
 var ErrNotPending = errors.New("this fix is no longer waiting for a decision")
 
 func (m *Manager) decide(ctx context.Context, id int64, user string, approve bool, reason string) (Request, error) {
+	// Once a decision starts it must finish and be recorded, even if the
+	// person closes the page or the Slack request times out: otherwise a fix
+	// could be applied but left showing "approved".
+	ctx = context.WithoutCancel(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, err := m.Store.Fix(ctx, id)

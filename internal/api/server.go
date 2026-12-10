@@ -253,10 +253,15 @@ func (s *Server) costHandler(fn func(r *http.Request, window time.Duration) (any
 	}
 }
 
+// writeJSON encodes first and sends after, so a value that can't be encoded
+// (a NaN slipping through, say) gives a clear 500 instead of an empty 200.
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		code = http.StatusInternalServerError
+		b, _ = json.Marshal(map[string]string{"error": "could not encode the answer: " + err.Error()})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v)
+	_, _ = w.Write(append(b, '\n'))
 }

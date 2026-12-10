@@ -69,3 +69,10 @@ service:
   port: 8080
 
 extraEnv: []              # more environment variables for the container
+
+# Limit who can open the dashboard and API inside the cluster. Off by
+# default (your CNI must support NetworkPolicy). When on, only pods matching
+# `from` can connect; the kubelet's health probes always work.
+networkPolicy:
+  enabled: false
+  from: []                  # e.g. - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } }

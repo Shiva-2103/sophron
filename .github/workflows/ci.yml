@@ -105,6 +105,9 @@ jobs:
           helm lint charts/sophron --set policy.namespaces='{llm,chat}' --set clusterName=prod
           helm template t charts/sophron --set policy.namespaces='{llm}' > rendered.yaml
           ./kubeconform -summary -strict rendered.yaml
+          helm template t charts/sophron --set networkPolicy.enabled=true > np.yaml
+          ./kubeconform -summary -strict np.yaml
+          grep -q 'kind: NetworkPolicy' np.yaml
           # The lab's values, with the private-image and Slack settings.
           helm template sophron-collector charts/sophron -n sophron-system -f lab/helm/values-lab.yaml \
             --set 'image.pullSecrets={ghcr-pull}' --set 'slack.approvers={U1,U2}' > lab.yaml
@@ -168,6 +171,55 @@ jobs:
           kubectl -n sophron get pods -o wide
           kubectl -n sophron describe pods
           kubectl -n sophron logs deploy/sophron --tail=200
+
+  dashboard:
+    name: dashboard in a browser
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: hack/ui-test/package-lock.json
+      - name: Start the demo (real API and dashboard on sample data)
+        run: |
+          go build -o /tmp/demo ./hack/demo
+          /tmp/demo > /tmp/demo.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:8090/healthz >/dev/null && break; sleep 1; done
+          curl -fsS http://localhost:8090/healthz
+      - name: Sign in, open every page, approve a fix
+        working-directory: hack/ui-test
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node test.mjs
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-screenshots
+          path: hack/ui-test/shots/
+          retention-days: 7
+      - name: Demo log on failure
+        if: failure()
+        run: cat /tmp/demo.log
+
+  govulncheck:
+    name: reachable Go vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Unlike a plain dependency scan, govulncheck only reports a known
+      # vulnerability when Sophron's code actually calls the affected function.
+      - uses: golang/govulncheck-action@v1
+        with:
+          go-version-file: go.mod
+          go-package: ./...
 
   vulnerabilities:
     name: vulnerability scan

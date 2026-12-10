@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/slack-go/slack"
@@ -124,7 +125,12 @@ func (s *Slack) handleClick(ctx context.Context, cb slack.InteractionCallback, d
 // respond answers through the click's response_url: ephemeral (only the
 // clicker sees it) or a new message in the channel.
 func (s *Slack) respond(ctx context.Context, url string, ephemeral bool, text string) {
-	if url == "" {
+	// Only ever post to Slack's own response endpoint: the URL comes from
+	// the click event, and a forged one must not make Sophron call elsewhere.
+	if !strings.HasPrefix(url, "https://hooks.slack.com/") {
+		if url != "" {
+			s.log.Warn("ignoring a Slack response_url that is not hooks.slack.com")
+		}
 		return
 	}
 	body := map[string]any{"text": esc(text), "replace_original": false, "response_type": "in_channel"}

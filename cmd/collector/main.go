@@ -194,6 +194,11 @@ func run() error {
 		Addr:              cfg.Listen,
 		Handler:           apiSrv.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// Approving a fix waits for the change (up to 30s), so leave room.
+		WriteTimeout:   90 * time.Second,
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 64 << 10,
 	}
 	go func() {
 		log.Info("API listening", "addr", cfg.Listen)

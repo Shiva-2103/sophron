@@ -9,6 +9,7 @@ package auth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -101,12 +102,20 @@ func New(c Config) (*Auth, error) {
 // Enabled reports whether any account can log in.
 func (a *Auth) Enabled() bool { return a != nil && len(a.accounts) > 0 }
 
+// same compares two strings in constant time, including their length:
+// ConstantTimeCompare returns early on different lengths, which would tell
+// a guesser how long the password is. Comparing SHA-256 digests doesn't.
+func same(x, y string) bool {
+	hx, hy := sha256.Sum256([]byte(x)), sha256.Sum256([]byte(y))
+	return subtle.ConstantTimeCompare(hx[:], hy[:]) == 1
+}
+
 // Check verifies a name and password, in constant time.
 func (a *Auth) Check(name, password string) (User, bool) {
 	var found *account
 	for i := range a.accounts {
-		ok := subtle.ConstantTimeCompare([]byte(a.accounts[i].name), []byte(name)) == 1
-		ok = subtle.ConstantTimeCompare([]byte(a.accounts[i].password), []byte(password)) == 1 && ok
+		ok := same(a.accounts[i].name, name)
+		ok = same(a.accounts[i].password, password) && ok
 		if ok {
 			found = &a.accounts[i]
 		}
@@ -120,27 +129,52 @@ func (a *Auth) Check(name, password string) (User, bool) {
 // ErrTooManyAttempts slows down password guessing.
 var ErrTooManyAttempts = errors.New("too many failed logins; wait a minute")
 
-// Login checks the password and starts a session.
-func (a *Auth) Login(w http.ResponseWriter, r *http.Request, name, password string) (User, error) {
-	ip := clientIP(r)
+// maxFailures is how many wrong passwords one address may send per minute,
+// through the login form and basic auth together.
+const maxFailures = 5
+
+// blocked reports whether ip has failed too often in the last minute. It
+// also forgets old failures, so the map can't grow without bound.
+func (a *Auth) blocked(ip string) bool {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	if len(a.failures) > 1000 {
+		for k, ts := range a.failures {
+			if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= time.Minute {
+				delete(a.failures, k)
+			}
+		}
+	}
 	recent := a.failures[ip][:0]
 	for _, t := range a.failures[ip] {
-		if time.Since(t) < time.Minute {
+		if now.Sub(t) < time.Minute {
 			recent = append(recent, t)
 		}
 	}
-	a.failures[ip] = recent
-	blocked := len(recent) >= 5
+	if len(recent) == 0 {
+		delete(a.failures, ip)
+	} else {
+		a.failures[ip] = recent
+	}
+	return len(recent) >= maxFailures
+}
+
+func (a *Auth) failed(ip string) {
+	a.mu.Lock()
+	a.failures[ip] = append(a.failures[ip], time.Now())
 	a.mu.Unlock()
-	if blocked {
+}
+
+// Login checks the password and starts a session.
+func (a *Auth) Login(w http.ResponseWriter, r *http.Request, name, password string) (User, error) {
+	ip := clientIP(r)
+	if a.blocked(ip) {
 		return User{}, ErrTooManyAttempts
 	}
 	u, ok := a.Check(name, password)
 	if !ok {
-		a.mu.Lock()
-		a.failures[ip] = append(a.failures[ip], time.Now())
-		a.mu.Unlock()
+		a.failed(ip)
 		return User{}, errors.New("wrong name or password")
 	}
 	b := make([]byte, 32)
@@ -149,6 +183,15 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request, name, password stri
 	}
 	token := hex.EncodeToString(b)
 	a.mu.Lock()
+	// Drop expired sessions now and then, so abandoned ones don't pile up.
+	if len(a.sessions) > 100 {
+		now := time.Now()
+		for k, s := range a.sessions {
+			if now.After(s.expires) {
+				delete(a.sessions, k)
+			}
+		}
+	}
 	a.sessions[token] = session{user: u, expires: time.Now().Add(a.ttl)}
 	a.mu.Unlock()
 	// Secure always: browsers treat http://localhost (port-forward, SSM
@@ -165,7 +208,10 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		delete(a.sessions, c.Value)
 		a.mu.Unlock()
 	}
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	// Same Secure setting as the login cookie, or a lab browser on plain
+	// http would ignore this and keep the old cookie.
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: !a.insecure, //nolint:gosec // matches Login
+		SameSite: http.SameSiteStrictMode})
 }
 
 // UserFrom finds the caller: a session cookie, or basic auth (for scripts).
@@ -186,7 +232,17 @@ func (a *Auth) UserFrom(r *http.Request) (User, bool) {
 		}
 	}
 	if name, pw, ok := r.BasicAuth(); ok {
-		return a.Check(name, pw)
+		// Basic auth gets the same per-address limit as the login form;
+		// otherwise a script could guess passwords without slowing down.
+		ip := clientIP(r)
+		if a.blocked(ip) {
+			return User{}, false
+		}
+		u, ok := a.Check(name, pw)
+		if !ok {
+			a.failed(ip)
+		}
+		return u, ok
 	}
 	return User{}, false
 }
