@@ -361,4 +361,9 @@ func TestRespondOnlyPostsToSlack(t *testing.T) {
 	if f.calls() != 0 {
 		t.Error("a response_url that isn't hooks.slack.com must be ignored")
 	}
+	s.responsePrefix = srv.URL
+	s.respond(context.Background(), srv.URL+"/actions/1", true, "hi")
+	if f.calls() != 1 {
+		t.Error("a response_url under the allowed prefix should be used")
+	}
 }

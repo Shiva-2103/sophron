@@ -127,7 +127,11 @@ func (s *Slack) handleClick(ctx context.Context, cb slack.InteractionCallback, d
 func (s *Slack) respond(ctx context.Context, url string, ephemeral bool, text string) {
 	// Only ever post to Slack's own response endpoint: the URL comes from
 	// the click event, and a forged one must not make Sophron call elsewhere.
-	if !strings.HasPrefix(url, "https://hooks.slack.com/") {
+	prefix := s.responsePrefix
+	if prefix == "" {
+		prefix = "https://hooks.slack.com/"
+	}
+	if !strings.HasPrefix(url, prefix) {
 		if url != "" {
 			s.log.Warn("ignoring a Slack response_url that is not hooks.slack.com")
 		}

@@ -70,6 +70,7 @@ func TestClickNeedsAnApprover(t *testing.T) {
 	defer srv.Close()
 	s, _ := newTestSlack(t, "https://hooks.slack.com/services/T/B/x")
 	s.cfg.Approvers = []string{"U_SHIVA"}
+	s.responsePrefix = srv.URL
 	d := &fakeDecider{}
 	click := func(user string) slack.InteractionCallback {
 		cb := slack.InteractionCallback{ResponseURL: srv.URL}
