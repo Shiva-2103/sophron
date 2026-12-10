@@ -63,9 +63,9 @@ All settings: [`charts/sophron/values.yaml`](charts/sophron/values.yaml).
 
 No cluster? `make demo` runs the real dashboard on a day of sample data at http://localhost:8090 (admin / demo-password-1; needs Go).
 
-| Overview | One model | Cost (dark) |
+| Overview | One model | Cost |
 |---|---|---|
-| ![Overview](docs/assets/dashboard-overview.png) | ![Model page](docs/assets/dashboard-model.png) | ![Cost page](docs/assets/dashboard-cost-dark.png) |
+| ![Overview](docs/assets/dashboard-overview.png) | ![Model page](docs/assets/dashboard-model.png) | ![Cost page](docs/assets/dashboard-cost.png) |
 
 ![How Sophron works](docs/assets/overview.png)
 
