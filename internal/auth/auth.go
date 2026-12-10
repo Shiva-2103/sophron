@@ -9,7 +9,6 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -93,6 +92,9 @@ func New(c Config) (*Auth, error) {
 			if len(pw) < 12 {
 				return nil, errors.New("the " + x.name + " password must be at least 12 characters")
 			}
+			if len(pw) > maxSecret {
+				return nil, errors.New("the " + x.name + " password must be at most 512 characters")
+			}
 			a.accounts = append(a.accounts, account{x.name, x.role, pw})
 		}
 	}
@@ -102,12 +104,22 @@ func New(c Config) (*Auth, error) {
 // Enabled reports whether any account can log in.
 func (a *Auth) Enabled() bool { return a != nil && len(a.accounts) > 0 }
 
+// maxSecret is the longest name or password accepted.
+const maxSecret = 512
+
 // same compares two strings in constant time, including their length:
 // ConstantTimeCompare returns early on different lengths, which would tell
-// a guesser how long the password is. Comparing SHA-256 digests doesn't.
+// a guesser how long the password is. Both are copied into fixed-size
+// buffers, so every comparison does the same work.
 func same(x, y string) bool {
-	hx, hy := sha256.Sum256([]byte(x)), sha256.Sum256([]byte(y))
-	return subtle.ConstantTimeCompare(hx[:], hy[:]) == 1
+	if len(x) > maxSecret || len(y) > maxSecret {
+		return false
+	}
+	var a, b [maxSecret]byte
+	copy(a[:], x)
+	copy(b[:], y)
+	eq := subtle.ConstantTimeCompare(a[:], b[:]) & subtle.ConstantTimeEq(int32(len(x)), int32(len(y))) //nolint:gosec // both lengths are at most 512
+	return eq == 1
 }
 
 // Check verifies a name and password, in constant time.

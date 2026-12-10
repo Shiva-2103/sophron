@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -102,8 +103,15 @@ func TestPasswordLengthDoesNotMatter(t *testing.T) {
 	if _, ok := a.Check("admin", "correct-horse-1"); !ok {
 		t.Error("right password refused")
 	}
-	if !same("abc", "abc") || same("abc", "abcd") || same("", "a") {
+	if !same("abc", "abc") || same("abc", "abcd") || same("", "a") || same("abc\x00", "abc") {
 		t.Error("same() is wrong")
+	}
+	long := strings.Repeat("x", maxSecret+1)
+	if same(long, long) {
+		t.Error("over-long input must never match")
+	}
+	if _, err := New(Config{AdminPasswordFile: write(t, long)}); err == nil {
+		t.Error("an over-long password file should be refused")
 	}
 }
 

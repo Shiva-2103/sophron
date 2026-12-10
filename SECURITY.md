@@ -19,7 +19,7 @@ Only the latest release gets security fixes while Sophron is at 0.x.
 ## What Sophron does to stay safe
 
 - **Fixes need a person.** The policy decides per action: `never`, `approve` (the default) or `auto`. Nothing is changed in a namespace that isn't listed in `policy.namespaces`, and RBAC write access exists only there, only for Deployments and StatefulSets.
-- **Sign-in.** Passwords live in Kubernetes Secrets, are at least 12 characters, and are compared in constant time. Sessions are random 256-bit tokens in `HttpOnly`, `Secure`, `SameSite=Strict` cookies. Five wrong passwords a minute from one address, through the form or basic auth, blocks that address for a minute.
+- **Sign-in.** Passwords live in Kubernetes Secrets, are 12 to 512 characters, and are compared in constant time (the time does not depend on the length either). Sessions are random 256-bit tokens in `HttpOnly`, `Secure`, `SameSite=Strict` cookies. Five wrong passwords a minute from one address, through the form or basic auth, blocks that address for a minute.
 - **Browser protections.** A strict Content-Security-Policy, no framing, and a custom header on every change so another site can't submit a form for you (CSRF).
 - **Audit log.** Every request, decision, change and sign-in is written to a SHA-256 hash-chained log, so an edited or deleted line breaks the chain (`make doctor` checks it).
 - **Container.** Distroless, non-root (65532), read-only root filesystem, no Linux capabilities, `RuntimeDefault` seccomp.
