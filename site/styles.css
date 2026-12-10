@@ -1,0 +1,78 @@
+/* VOICE   occasion, but quiet: an open-source tool that says little and shows it working
+   IDEA    warm sand and fired clay seen through Apple-style frosted glass
+   PICTURE the dashboard card rising out of a grainy terracotta glow; later, a looping recording of a real fix
+   COLOUR  warm white ground, charcoal ink, terracotta brand, amber and apricot in the glow only
+   TYPE    Plus Jakarta Sans 700 for headlines, Inter for text, JetBrains Mono for commands
+   LAYOUT  centred hero over the card; then short bands: platforms, three points, the recording, FAQ, dunes card, footer */
+
+:root {
+  color-scheme: light;
+  --bg: #FBF8F4;
+  --bg2: #F4EEE6;
+  --card: #FFFFFF;
+  --line: #ECE4D8;
+  --line2: #DFD4C4;
+  --ink: #1C1B19;
+  --sec: #6C665E;
+  --ter: #8A8379;
+  --brand: #C8643F;
+  --acc: #B5532F;
+  --good: #2F7D4F;
+  --warn: #9A6212;
+  --crit: #A3243B;
+  --glass: rgba(255, 255, 255, .58);
+  --glass-edge: rgba(255, 255, 255, .85);
+  --lift: 0 1px 1px rgba(90, 45, 20, .04), 0 24px 60px -28px rgba(120, 55, 25, .38);
+  --head: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 90px; background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+img, svg { display: block; }
+a { color: inherit; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: var(--head); font-weight: 700; letter-spacing: -.03em; line-height: 1.06; text-wrap: balance; }
+h2 { font-size: clamp(30px, 4vw, 46px); }
+h3 { font-family: var(--head); font-size: 19px; font-weight: 700; letter-spacing: -.015em; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 max(5vw, 16px); }
+.band { padding-block: clamp(72px, 10vw, 128px); }
+.lede { color: var(--sec); font-size: clamp(16px, 1.5vw, 19px); }
+.center { text-align: center; }
+.head { display: grid; gap: 12px; justify-items: center; text-align: center; margin-bottom: clamp(36px, 5vw, 56px); }
+.head .lede { max-width: 46ch; }
+.ico { width: 18px; height: 18px; flex: none; }
+
+/* Glass: a frosted white panel with a light top edge */
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); border: 1px solid var(--glass-edge); box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255, 255, 255, .35), var(--lift); }
+
+/* Buttons: terracotta pill, and a glass pill with a round arrow */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 26px; border-radius: 999px; font: 600 16px var(--sans); text-decoration: none; border: 0; cursor: pointer; white-space: nowrap; transition: transform .2s, box-shadow .2s; }
+.btn:hover { transform: translateY(-2px); }
+.btn.pri { background: linear-gradient(180deg, #C25D37, #A9472A); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 14px 30px -14px #A9472A; }
+.btn.glass { color: var(--ink); padding-right: 8px; }
+.btn .round { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--acc); box-shadow: 0 2px 8px rgba(120, 55, 25, .15); }
+.btn.sm { min-height: 42px; padding: 0 18px; font-size: 15px; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.mono { font-family: var(--mono); }
+
+/* Grainy warm glow, reused by the hero and the closing card */
+.glow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.glow i { position: absolute; border-radius: 50%; animation: drift 20s ease-in-out infinite alternate; }
+.glow::after { content: ""; position: absolute; inset: 0; background-image: var(--grain); opacity: .28; mix-blend-mode: overlay; }
+@keyframes drift { to { transform: translate3d(3%, 4%, 0) scale(1.06); } }
+
+/* Chips used inside the product mock-ups */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.good { color: var(--good); background: #E6F2EA; }
+.chip.warn { color: var(--warn); background: #F8EEDC; }
+.chip.crit { color: #fff; background: var(--crit); }
+
+/* Jakarta sets its full stop wide; pull it back to the word */
+.stop { font-style: normal; margin-left: -.07em; }
+@media (max-width: 560px) { h1, h2 { letter-spacing: -.02em; } }

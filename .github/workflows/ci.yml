@@ -209,6 +209,24 @@ jobs:
         if: failure()
         run: cat /tmp/demo.log
 
+  site:
+    name: website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local files exist, and nothing loads from other sites
+        working-directory: site
+        run: |
+          fail=0
+          for ref in $(grep -ohE '(src|href)="[^"#]+"' index.html | sed -E 's/^(src|href)="//; s/"$//' | grep -vE '^(https?:|mailto:)'); do
+            [ -e "$ref" ] || { echo "missing: $ref"; fail=1; }
+          done
+          for ref in $(grep -ohE 'url\(([^)]+)\)' *.css | sed -E 's/url\(//; s/\)$//; s/["'"'"']//g' | grep -vE '^(data:|#)'); do
+            [ -e "$ref" ] || { echo "missing in css: $ref"; fail=1; }
+          done
+          if grep -nE '<(script|link|img)[^>]+(src|href)="https?://' index.html; then echo "external resource above"; fail=1; fi
+          exit $fail
+
   govulncheck:
     name: reachable Go vulnerabilities
     runs-on: ubuntu-latest
