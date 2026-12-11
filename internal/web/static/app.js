@@ -222,9 +222,11 @@
     return `<span class="chip info"><span class="dot"></span>${esc(shortTitle(f))}</span>`;
   }
   const sevChip = (s) => s === "critical" ? `<span class="chip crit">▲ critical</span>` : s === "warning" ? `<span class="chip warn"><span class="dot"></span>warning</span>` : `<span class="chip info"><span class="dot"></span>${esc(s || "info")}</span>`;
-  const FIX_STATUS = { pending: "warn", approved: "info", applied: "info", verified: "good", denied: "muted", obsolete: "muted", superseded: "muted", blocked: "muted", failed: "crit" };
+  const FIX_STATUS = { pending: "warn", approved: "info", applied: "info", verified: "good", denied: "muted", obsolete: "muted", superseded: "muted", blocked: "muted", expired: "muted", failed: "crit" };
   const fixChip = (s) => `<span class="chip ${FIX_STATUS[s] || "muted"}">${s === "failed" ? "▲ " : '<span class="dot"></span>'}${esc(s)}</span>`;
-  const FIX_HELP = { superseded: "a bigger step replaced it", obsolete: "the problem went away first", blocked: "the policy doesn't allow it", verified: "the problem is gone" };
+  const FIX_HELP = { superseded: "a bigger step replaced it", obsolete: "the problem went away first", blocked: "the policy doesn't allow it", verified: "the problem is gone", expired: "nobody decided in time" };
+  const fixHelp = (r) => (r.status === "obsolete" && /changed by hand/.test(r.result || "") ? "changed by hand, so not applied"
+    : r.status === "obsolete" && /restarted/.test(r.result || "") ? "Sophron restarted before it was applied" : FIX_HELP[r.status]);
 
   // ---------- routing ----------
   const PAGES = ["overview", "models", "problems", "approvals", "cost", "activity", "setup"];
@@ -560,7 +562,7 @@
         <div class="card" style="overflow:hidden"><div class="cardhead"><div class="h2">History</div><div class="meta">${Object.entries(counts).map(([s, n]) => `<span class="ter">${n} ${esc(s)}</span>`).join("<span class='ter'>·</span>")}</div></div>
         ${done.length ? tscroll(`<table class="table"><thead><tr><th>Fix</th><th>Status</th><th>Decided by</th><th>Result</th><th>When</th></tr></thead><tbody>${done.map((r) => {
           const a = r.action || {};
-          return `<tr><td><b>#${r.id}</b> ${esc(a.summary || a.kind)}<div class="sub2">${esc(r.title)}</div></td><td>${fixChip(r.status)}${FIX_HELP[r.status] ? `<div class="sub2">${FIX_HELP[r.status]}</div>` : ""}</td><td>${esc(r.decidedBy || (r.status === "blocked" ? "policy" : "—"))}${r.reason ? `<div class="sub2">“${esc(r.reason)}”</div>` : ""}</td><td class="mut">${esc(r.result || "")}</td><td class="ter nowrap">${when(r.verifiedAt || r.appliedAt || r.decidedAt || r.requestedAt)}</td></tr>`;
+          return `<tr><td><b>#${r.id}</b> ${esc(a.summary || a.kind)}<div class="sub2">${esc(r.title)}</div></td><td>${fixChip(r.status)}${fixHelp(r) ? `<div class="sub2">${fixHelp(r)}</div>` : ""}</td><td>${esc(r.decidedBy || (r.status === "blocked" ? "policy" : "—"))}${r.reason ? `<div class="sub2">“${esc(r.reason)}”</div>` : ""}</td><td class="mut">${esc(r.result || "")}</td><td class="ter nowrap">${when(r.verifiedAt || r.appliedAt || r.decidedAt || r.requestedAt)}</td></tr>`;
         }).join("")}</tbody></table>`) : `<div class="empty">No decisions yet.</div>`}</div>`;
     },
 

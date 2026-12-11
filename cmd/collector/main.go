@@ -17,6 +17,7 @@ import (
 	"time"
 	_ "time/tzdata" // time zones for alerts; the distroless image may not have them
 
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -30,6 +31,7 @@ import (
 	"github.com/Shiva-2103/sophron/internal/kube"
 	"github.com/Shiva-2103/sophron/internal/mapping"
 	"github.com/Shiva-2103/sophron/internal/notify"
+	"github.com/Shiva-2103/sophron/internal/operator"
 	"github.com/Shiva-2103/sophron/internal/prom"
 	"github.com/Shiva-2103/sophron/internal/rules"
 	"github.com/Shiva-2103/sophron/internal/store"
@@ -136,18 +138,36 @@ func run() error {
 	}
 
 	var manager *fixes.Manager
-	var policy fixes.Policy
+	var op *operator.Operator
 	if cfg.Fixes {
-		policy, err = fixes.LoadPolicy(cfg.PolicyFile)
+		policy, err := fixes.LoadPolicy(cfg.PolicyFile)
 		if err != nil {
 			return err
 		}
-		manager = &fixes.Manager{Store: db, Policy: policy, Log: log,
-			Applier: fixes.KubeApplier{Client: clientset, MaxReplicas: policy.MaxReplicas}}
+		manager = &fixes.Manager{Store: db, Policy: policy, Log: log}
+		manager.Applier = fixes.KubeApplier{Client: clientset, MaxReplicas: policy.MaxReplicas,
+			MaxReplicasFrom: func() int32 { return manager.CurrentPolicy().MaxReplicas }}
 		apiSrv.FixReader, apiSrv.FixDecider = db, manager
-		log.Info("fixes on", "default", policy.Default, "namespaces", policy.Namespaces)
+		log.Info("fixes on", "default", policy.Default, "namespaces", policy.Namespaces, "approvalTTL", policy.ApprovalTTL)
+
+		if cfg.Operator {
+			dyn, err := dynamic.NewForConfig(restCfg)
+			if err != nil {
+				return err
+			}
+			op = &operator.Operator{Dynamic: dyn, Kube: clientset, Namespace: cfg.Namespace, Manager: manager, Store: db,
+				FilePolicy: policy, Log: log, RequireAdmissionPolicy: true}
+			// Every fix written also updates its Remediation object.
+			manager.Store = operator.NotifyingStore{Store: db, OnChange: op.Changed}
+			go func() {
+				if err := op.Run(ctx); err != nil {
+					log.Error("operator stopped", "error", err)
+				}
+			}()
+		}
+		go expireFixes(ctx, manager, op, log)
 	}
-	apiSrv.Setup = doctor(cfg, promClient, c, db, clientset, authn, slack, policy)
+	apiSrv.Setup = doctor(cfg, promClient, c, db, clientset, authn, slack, manager, op)
 
 	if cfg.Rules {
 		rc := rules.DefaultConfig()
@@ -217,6 +237,30 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// expireFixes marks fixes that waited past the policy's approval time.
+func expireFixes(ctx context.Context, m *fixes.Manager, op *operator.Operator, log *slog.Logger) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		n, err := m.Expire(ctx)
+		if err != nil {
+			log.Warn("expiring fixes failed", "error", err)
+			continue
+		}
+		if n > 0 {
+			log.Info("fixes expired", "count", n)
+			if op != nil {
+				op.Changed()
+			}
+		}
+	}
 }
 
 // newSlack returns the Slack notifier, or nil when no webhook is set.

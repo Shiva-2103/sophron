@@ -1,0 +1,24 @@
+# Values for the Phase 6b real-time test (docs/REALTIME-TEST.md), on a
+# small non-kind cluster you own. Install from the published chart:
+#   helm install sophron oci://ghcr.io/shiva-2103/charts/sophron --version <v> \
+#     -n sophron --create-namespace -f lab/helm/values-realtime.yaml \
+#     --set 'slack.approvers={U_APPROVER}' --set 'approvals.approverUsers={<your kubectl user>}'
+clusterName: realtime-test
+prometheus:
+  url: http://prometheus-operated.monitoring.svc:9090
+persistence:
+  enabled: true            # step 6: a waiting fix must survive a restart
+policy:
+  default: approve
+  namespaces: [llm]
+  maxReplicas: 3
+  actions:
+    scale-up: never        # step 10: never means never, on every path
+  approvalTTL: ""          # step 13 sets 5m with kubectl patch
+operator:
+  enabled: true
+  managePolicy: true
+approvals:
+  admissionPolicy: true
+slack:
+  minSeverity: warning

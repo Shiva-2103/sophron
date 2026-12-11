@@ -58,6 +58,9 @@ spec:
             - { name: SOPHRON_TIMEZONE, value: {{ .Values.timezone | quote }} }
             - { name: SOPHRON_PRICING_FILE, value: /etc/sophron/config/prices.yaml }
             - { name: SOPHRON_POLICY_FILE, value: /etc/sophron/config/policy.yaml }
+            - { name: SOPHRON_OPERATOR, value: {{ .Values.operator.enabled | quote }} }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
             - { name: SOPHRON_SLACK_WEBHOOK_FILE, value: /etc/sophron/slack/webhook-url }
             - { name: SOPHRON_SLACK_MIN_SEVERITY, value: {{ .Values.slack.minSeverity | quote }} }
             - { name: SOPHRON_DASHBOARD_URL, value: {{ .Values.dashboardURL | quote }} }

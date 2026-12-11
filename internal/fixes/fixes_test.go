@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -272,5 +273,163 @@ func TestDecisionFinishesWhenTheCallerGoesAway(t *testing.T) {
 	stored, _ := db.Fix(context.Background(), r.ID)
 	if stored.Status != fixes.StatusApplied {
 		t.Errorf("the result must be recorded, got %q", stored.Status)
+	}
+}
+
+// observingApplier is a fake applier whose workload value can be changed,
+// as if someone edited it by hand.
+type observingApplier struct {
+	fakeApplier
+	value string
+}
+
+func (o *observingApplier) Observe(context.Context, rules.Action) (string, error) {
+	return o.value, nil
+}
+
+func TestDriftedFixIsRefusedAndProposedAgain(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ap := &observingApplier{value: "replicas 1"}
+	m := &fixes.Manager{Store: db, Policy: fixes.Policy{Default: fixes.ModeApprove, Namespaces: []string{"llm"}}, Applier: ap}
+	f := oomFinding(4)
+	f.Fix.Action = &rules.Action{Kind: rules.ActionScaleUp, Namespace: "llm", WorkloadKind: "Deployment", WorkloadName: "qwen", Value: "+1", Summary: "Add one replica"}
+	if err := m.Notify(ctx, rules.Event{Type: rules.EventOpened, Finding: f}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := db.Fixes(ctx, fixes.StatusPending, 10)
+	if len(p) != 1 || p[0].Observed != "replicas 1" {
+		t.Fatalf("the value at proposal should be kept: %+v", p)
+	}
+	ap.value = "replicas 3" // someone scaled it by hand
+	_, err = m.Approve(ctx, p[0].ID, "shiva", "")
+	if !errors.Is(err, fixes.ErrDrifted) || len(ap.applied) != 0 {
+		t.Fatalf("a drifted fix must not be applied: %v, applied %d", err, len(ap.applied))
+	}
+	old, _ := db.Fix(ctx, p[0].ID)
+	if old.Status != fixes.StatusObsolete || !strings.Contains(old.Result, "changed by hand") {
+		t.Errorf("old fix: %+v", old)
+	}
+	again, _ := db.Fixes(ctx, fixes.StatusPending, 10)
+	if len(again) != 1 || again[0].ID == p[0].ID || again[0].Observed != "replicas 3" {
+		t.Fatalf("a scale-up should be proposed again from the new state: %+v", again)
+	}
+	if _, err := m.Approve(ctx, again[0].ID, "shiva", ""); err != nil || len(ap.applied) != 1 {
+		t.Errorf("the fresh proposal applies: %v", err)
+	}
+}
+
+func TestDriftedMemoryFixIsNotProposedAgain(t *testing.T) {
+	ctx := context.Background()
+	db, _ := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	defer db.Close()
+	ap := &observingApplier{value: "memory 512Mi"}
+	m := &fixes.Manager{Store: db, Policy: fixes.Policy{Default: fixes.ModeApprove, Namespaces: []string{"llm"}}, Applier: ap}
+	if err := m.Notify(ctx, rules.Event{Type: rules.EventOpened, Finding: oomFinding(5)}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := db.Fixes(ctx, fixes.StatusPending, 10)
+	ap.value = "memory 1Gi"
+	if _, err := m.Approve(ctx, p[0].ID, "shiva", ""); !errors.Is(err, fixes.ErrDrifted) {
+		t.Fatalf("want drift, got %v", err)
+	}
+	if again, _ := db.Fixes(ctx, fixes.StatusPending, 10); len(again) != 0 {
+		t.Errorf("a memory value is absolute; the rules engine proposes a new one if needed: %+v", again)
+	}
+}
+
+func TestPendingFixesExpire(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	m, db, ap := newManager(t, fixes.Policy{Default: fixes.ModeApprove, Namespaces: []string{"llm"}, ApprovalTTL: "5m"})
+	m.Now = func() time.Time { return now }
+	for _, id := range []int64{1, 2} {
+		if err := m.Notify(ctx, rules.Event{Type: rules.EventOpened, Finding: oomFinding(id)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, _ := db.Fixes(ctx, fixes.StatusPending, 10)
+	now = now.Add(4 * time.Minute)
+	if n, _ := m.Expire(ctx); n != 0 {
+		t.Fatalf("nothing is old enough yet, expired %d", n)
+	}
+	now = now.Add(2 * time.Minute)
+	// Approving after the time is up is refused, and marks it expired.
+	if _, err := m.Approve(ctx, p[0].ID, "shiva", ""); !errors.Is(err, fixes.ErrExpired) || len(ap.applied) != 0 {
+		t.Fatalf("approve after expiry: %v", err)
+	}
+	if n, _ := m.Expire(ctx); n != 1 {
+		t.Errorf("the other one should expire in the sweep, got %d", n)
+	}
+	for _, id := range []int64{p[0].ID, p[1].ID} {
+		r, _ := db.Fix(ctx, id)
+		if r.Status != fixes.StatusExpired || !strings.Contains(r.Reason, "5m") {
+			t.Errorf("fix %d: %+v", id, r)
+		}
+	}
+	// Running it again changes nothing.
+	if n, _ := m.Expire(ctx); n != 0 {
+		t.Errorf("second sweep expired %d", n)
+	}
+}
+
+func TestPolicyCanChangeWhileRunning(t *testing.T) {
+	ctx := context.Background()
+	m, db, _ := newManager(t, fixes.Policy{Default: fixes.ModeApprove, Namespaces: []string{"llm"}})
+	m.SetPolicy(fixes.Policy{Default: fixes.ModeNever, Namespaces: []string{"llm"}})
+	if err := m.Notify(ctx, rules.Event{Type: rules.EventOpened, Finding: oomFinding(1)}); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := db.Fixes(ctx, "", 10)
+	if len(all) != 1 || all[0].Status != fixes.StatusBlocked {
+		t.Errorf("the new policy applies to the next decision: %+v", all)
+	}
+	if m.CurrentPolicy().Default != fixes.ModeNever {
+		t.Error("CurrentPolicy")
+	}
+}
+
+func TestPolicyValidate(t *testing.T) {
+	for _, bad := range []fixes.Policy{
+		{Default: "sometimes"}, {Default: fixes.ModeApprove, Actions: map[string]string{"scale-up": "maybe"}},
+		{Default: fixes.ModeApprove, ApprovalTTL: "soon"}, {Default: fixes.ModeApprove, ApprovalTTL: "10s"}, {Default: fixes.ModeApprove, MaxReplicas: -1},
+	} {
+		if bad.Validate() == nil {
+			t.Errorf("%+v should be invalid", bad)
+		}
+	}
+	if err := (fixes.Policy{Default: fixes.ModeAuto, ApprovalTTL: "4h"}).Validate(); err != nil {
+		t.Error(err)
+	}
+	if (fixes.Policy{ApprovalTTL: "4h"}).TTL() != 4*time.Hour || (fixes.Policy{}).TTL() != 0 {
+		t.Error("TTL")
+	}
+}
+
+func TestObserve(t *testing.T) {
+	ctx := context.Background()
+	k := fixes.KubeApplier{Client: fake.NewClientset(deployment("1", "512Mi"))}
+	base := rules.Action{Namespace: "llm", WorkloadKind: "Deployment", WorkloadName: "llm-server", Container: "llama-server"}
+	mem := base
+	mem.Kind = rules.ActionSetMemoryLimit
+	if v, err := k.Observe(ctx, mem); err != nil || v != "memory 512Mi" {
+		t.Errorf("memory: %q %v", v, err)
+	}
+	sc := base
+	sc.Kind = rules.ActionScaleUp
+	if v, _ := k.Observe(ctx, sc); v != "replicas 1" {
+		t.Errorf("replicas: %q", v)
+	}
+	un := base
+	un.Kind = rules.ActionRolloutUndo
+	v1, _ := k.Observe(ctx, un)
+	k2 := fixes.KubeApplier{Client: fake.NewClientset(deployment("1", "1Gi"))}
+	v2, _ := k2.Observe(ctx, un)
+	if !strings.HasPrefix(v1, "template ") || v1 == v2 {
+		t.Errorf("template hash should change with the template: %q %q", v1, v2)
 	}
 }

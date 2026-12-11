@@ -1,0 +1,151 @@
+{{- if .Values.operator.enabled }}
+{{- $ns := .Release.Namespace }}
+# Sophron mirrors each fix as a Remediation object, in its own namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "sophron.fullname" . }}-remediations
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediations"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediations/status"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "sophron.fullname" . }}-remediations
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "sophron.fullname" . }}-remediations
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "sophron.fullname" . }}
+    namespace: {{ $ns }}
+---
+# Approvers: see fixes and approve or deny them with kubectl sophron.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sophron-approver
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediations", "remediationpolicies"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediationapprovals"]
+    verbs: ["get", "list", "watch", "create"]
+---
+# Policy admins: change what may run, where. Platform leads only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: sophron-policy-admin
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediationpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+{{- with .Values.approvals }}
+{{- if or .approverGroups .approverUsers }}
+---
+# Approvals are objects in Sophron's namespace, so the binding is too.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sophron-approver
+  labels: {{- include "sophron.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sophron-approver
+subjects:
+  {{- range .approverGroups }}
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ . | quote }} }
+  {{- end }}
+  {{- range .approverUsers }}
+  - { apiGroup: rbac.authorization.k8s.io, kind: User, name: {{ . | quote }} }
+  {{- end }}
+{{- end }}
+{{- if or .policyAdminGroups .policyAdminUsers }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: sophron-policy-admin
+  labels: {{- include "sophron.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: sophron-policy-admin
+subjects:
+  {{- range .policyAdminGroups }}
+  - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: {{ . | quote }} }
+  {{- end }}
+  {{- range .policyAdminUsers }}
+  - { apiGroup: rbac.authorization.k8s.io, kind: User, name: {{ . | quote }} }
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- /* Only when the CRDs exist: helm installs crds/ on first install but not
+       on upgrade (see the README for the one-time kubectl apply). */}}
+{{- if and .Values.operator.managePolicy (.Capabilities.APIVersions.Has "sophron.dev/v1alpha1/RemediationPolicy") }}
+---
+apiVersion: sophron.dev/v1alpha1
+kind: RemediationPolicy
+metadata:
+  name: default
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+spec:
+  default: {{ .Values.policy.default | default "approve" }}
+  namespaces: {{ toJson (.Values.policy.namespaces | default list) }}
+  {{- with .Values.policy.maxReplicas }}
+  maxReplicas: {{ . }}
+  {{- end }}
+  {{- with .Values.policy.actions }}
+  actions: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.policy.approvalTTL }}
+  approvalTTL: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- if and .Values.approvals.admissionPolicy (.Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy") }}
+---
+# Proves who approved: refuse any RemediationApproval whose spec.approver is
+# not the user making the request. Built into the API server (CEL), no
+# webhook to run. The user name is checked on create; the CRD's own rule
+# makes the spec unchangeable after that.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: sophron-approver-identity
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["sophron.dev"]
+        apiVersions: ["*"]
+        operations: ["CREATE"]
+        resources: ["remediationapprovals"]
+  validations:
+    - expression: "object.spec.approver == request.userInfo.username"
+      messageExpression: "'spec.approver must be your own Kubernetes user name (' + request.userInfo.username + ')'"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: sophron-approver-identity
+  labels: {{- include "sophron.labels" . | nindent 4 }}
+spec:
+  policyName: sophron-approver-identity
+  validationActions: [Deny]
+{{- end }}
+{{- end }}
