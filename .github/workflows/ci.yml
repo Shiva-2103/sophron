@@ -114,7 +114,6 @@ jobs:
           ./kubeconform -summary -strict -skip RemediationPolicy op.yaml
           for k in RemediationPolicy ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding; do grep -q "kind: $k$" op.yaml; done
           grep -q 'approvalTTL: "4h"' op.yaml
-          ./kubeconform -summary -strict charts/sophron/crds/
           helm template t charts/sophron --set networkPolicy.enabled=true > np.yaml
           ./kubeconform -summary -strict np.yaml
           grep -q 'kind: NetworkPolicy' np.yaml

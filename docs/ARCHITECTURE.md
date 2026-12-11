@@ -76,7 +76,23 @@ Applies a fix only when your policy allows it.
 
 Your rules live in a `RemediationPolicy`, a Kubernetes resource you control. Every action is written to the audit log.
 
-Built with: Kubebuilder, custom resources, Slack buttons
+| Resource (`sophron.dev/v1alpha1`) | Scope | Written by | Holds |
+|---|---|---|---|
+| `RemediationPolicy` `default` | Cluster | You (Helm renders the first one) | Default mode, per-action modes, namespaces, `maxReplicas`, `approvalTTL` |
+| `Remediation` `fix-<id>` | Sophron's namespace | Sophron only | The finding, the action, the mode; status follows the fix |
+| `RemediationApproval` | Sophron's namespace | An approver (`kubectl sophron approve`) | Which fix, approve or deny, reason, approver |
+
+| Approve from | Recorded as | Identity proven by |
+|---|---|---|
+| Dashboard | the admin's name | sign-in |
+| Slack | `slack:<user>` | Slack user ID on the approvers list |
+| `kubectl sophron` | `kube:<user>` | the `sophron-approver-identity` ValidatingAdmissionPolicy: `spec.approver` must equal `request.userInfo.username` |
+
+> The fixes manager stays the brain; SQLite keeps history and the audit chain. The custom resources are how you see and steer it with kubectl and GitOps. See the [Phase 6b learning note](learning/06-phase-6-operator.md).
+
+Two safety checks run before any fix is applied: **expiry** (a fix older than `approvalTTL` can't be approved) and **drift** (if the workload's value changed by hand since the proposal, the fix is refused).
+
+Built with: custom resources (types with Kubebuilder markers, CRDs from controller-gen), client-go dynamic informers, a CEL admission policy, a kubectl plugin, Slack buttons
 
 ### 7. LLM explanations (optional)
 

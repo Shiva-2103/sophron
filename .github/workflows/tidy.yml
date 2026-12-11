@@ -1,0 +1,30 @@
+# go mod tidy on request: push a commit whose message contains [tidy] to a
+# phase-* branch, and this commits the updated go.mod and go.sum back. Used
+# when go.sum can't be updated locally. Never runs on main.
+name: tidy
+
+on:
+  push:
+    branches: ["phase-*/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  tidy:
+    if: contains(github.event.head_commit.message, '[tidy]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go mod tidy and commit
+        run: |
+          go mod tidy
+          go build ./...
+          if git diff --quiet -- go.mod go.sum; then echo "already tidy"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: go mod tidy"
+          git push

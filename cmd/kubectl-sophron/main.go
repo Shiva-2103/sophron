@@ -209,7 +209,9 @@ func printFixes(out io.Writer, list []v1.Remediation, all bool, now time.Time) e
 		shown++
 	}
 	if shown == 0 {
-		tw.Flush()
+		if err := tw.Flush(); err != nil {
+			return err
+		}
 		if all {
 			fmt.Fprintln(out, "No fixes yet.")
 		} else {
