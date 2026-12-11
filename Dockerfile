@@ -10,6 +10,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY cmd ./cmd
+COPY api ./api
 COPY internal ./internal
 ARG VERSION=dev
 # Set by buildx for each target platform. No defaults here: a default

@@ -118,6 +118,23 @@ jobs:
           test -n "$digest"
           cosign sign --yes "${CHARTS#oci://}/sophron@$digest"
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build kubectl-sophron (Linux, macOS, Windows)
+        run: |
+          tag="${{ steps.v.outputs.tag }}"
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${p%/*}; arch=${p#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+            dir="kubectl-sophron_${os}_${arch}"
+            mkdir -p "$dir"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$tag" -o "$dir/kubectl-sophron$ext" ./cmd/kubectl-sophron
+            cp LICENSE "$dir/"
+            tar -czf "dist/$dir.tar.gz" "$dir"
+          done
+          (cd dist && sha256sum kubectl-sophron_*.tar.gz > kubectl-sophron_checksums.txt && cat kubectl-sophron_checksums.txt)
+
       - name: GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,15 +150,23 @@ jobs:
           \`\`\`
 
           Image: \`$IMAGE:$v\` (linux/amd64, linux/arm64)
+
+          ## Approve from the terminal
+
+          Download \`kubectl-sophron\` for your system below, put it on your PATH, then:
+          \`kubectl sophron fixes\` and \`kubectl sophron approve <id>\`.
+
+          Upgrading from 0.1.x? Helm doesn't upgrade CRDs, so apply them first:
+          \`helm pull $CHARTS/sophron --version $v --untar && kubectl apply --server-side -f sophron/crds/\`
           EOF
           flags=(--title "Sophron ${{ steps.v.outputs.tag }}" --notes-file notes.md --generate-notes)
           [[ "${{ steps.v.outputs.prerelease }}" == "true" ]] && flags+=(--prerelease)
           tag="${{ steps.v.outputs.tag }}"
           if gh release view "$tag" >/dev/null 2>&1; then
             # Made by hand in the GitHub web page: keep it, add the chart and install notes.
-            gh release upload "$tag" "dist/sophron-$v.tgz" --clobber
+            gh release upload "$tag" "dist/sophron-$v.tgz" dist/kubectl-sophron_* --clobber
             { cat notes.md; echo; gh release view "$tag" --json body --jq .body; } > merged.md
             gh release edit "$tag" --notes-file merged.md
           else
-            gh release create "$tag" "dist/sophron-$v.tgz" "${flags[@]}"
+            gh release create "$tag" "dist/sophron-$v.tgz" dist/kubectl-sophron_* "${flags[@]}"
           fi

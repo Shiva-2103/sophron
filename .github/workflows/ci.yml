@@ -105,6 +105,16 @@ jobs:
           helm lint charts/sophron --set policy.namespaces='{llm,chat}' --set clusterName=prod
           helm template t charts/sophron --set policy.namespaces='{llm}' > rendered.yaml
           ./kubeconform -summary -strict rendered.yaml
+          # With the operator APIs present: the RemediationPolicy and the
+          # approver-identity admission policy render too.
+          helm template t charts/sophron --set policy.namespaces='{llm}' --set policy.approvalTTL=4h \
+            --set 'approvals.approverGroups={oncall}' --set 'approvals.policyAdminUsers={lead@example.com}' \
+            --api-versions sophron.dev/v1alpha1/RemediationPolicy \
+            --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy > op.yaml
+          ./kubeconform -summary -strict -skip RemediationPolicy op.yaml
+          for k in RemediationPolicy ValidatingAdmissionPolicy ValidatingAdmissionPolicyBinding; do grep -q "kind: $k$" op.yaml; done
+          grep -q 'approvalTTL: "4h"' op.yaml
+          ./kubeconform -summary -strict charts/sophron/crds/
           helm template t charts/sophron --set networkPolicy.enabled=true > np.yaml
           ./kubeconform -summary -strict np.yaml
           grep -q 'kind: NetworkPolicy' np.yaml
@@ -163,6 +173,55 @@ jobs:
           api setup | jq -e 'map(select(.name == "Fixes in llm")) | .[0].status == "ok"'
           curl -fsS http://localhost:8081/ | grep -q "<title>Sophron</title>"
           echo "fresh install: discovered the model pod, sign-in works, fixes allowed in llm, dashboard served"
+      - name: Operator, policy resource, kubectl approvals
+        run: |
+          go build -o /usr/local/bin/kubectl-sophron ./cmd/kubectl-sophron
+          kubectl get crd remediationpolicies.sophron.dev remediations.sophron.dev remediationapprovals.sophron.dev
+          # Helm rendered the policy and Sophron took it.
+          for i in $(seq 1 30); do
+            [ "$(kubectl get remediationpolicy default -o jsonpath='{.status.active}')" = "true" ] && break; sleep 2
+          done
+          kubectl get remediationpolicy default
+          [ "$(kubectl get remediationpolicy default -o jsonpath='{.status.active}')" = "true" ]
+          kubectl sophron policy | tee policy.txt
+          grep -q 'namespaces \[llm\]' policy.txt
+          me=$(kubectl sophron whoami); echo "kubectl user: $me"
+          # Someone else's name is refused by the API server itself.
+          cat > spoof.yaml <<EOF
+          apiVersion: sophron.dev/v1alpha1
+          kind: RemediationApproval
+          metadata: { generateName: spoof-, namespace: sophron }
+          spec: { remediation: fix-1, decision: approve, approver: not-$me, reason: spoof }
+          EOF
+          if kubectl create -f spoof.yaml 2>err.txt; then echo "::error::a spoofed approver was accepted"; exit 1; fi
+          cat err.txt; grep -q 'must be your own Kubernetes user name' err.txt
+          # Your own name is accepted, and Sophron answers (no such fix here).
+          sed "s/approver: not-$me/approver: $me/" spoof.yaml | kubectl create -f - -o name | tee name.txt
+          for i in $(seq 1 30); do
+            p=$(kubectl -n sophron get "$(cat name.txt)" -o jsonpath='{.status.phase}'); [ -n "$p" ] && break; sleep 2
+          done
+          kubectl -n sophron get remediationapprovals -o wide
+          [ "$p" = "Refused" ]
+          kubectl -n sophron get "$(cat name.txt)" -o jsonpath='{.status.message}' | grep -q 'fix #1'
+          # Editing an approval after the fact is refused by the CRD.
+          if kubectl -n sophron patch "$(cat name.txt)" --type merge -p '{"spec":{"decision":"deny"}}' 2>/dev/null; then
+            echo "::error::an approval could be changed"; exit 1
+          fi
+          kubectl sophron fixes --all
+          api() { curl -fsS -u "admin:$(kubectl -n sophron get secret sophron-admin -o jsonpath='{.data.password}' | base64 -d)" -H "X-Sophron: 1" "http://localhost:8081/api/v1/$1"; }
+          api setup | jq -r '.[] | "\(.status)\t\(.name)\t\(.detail)"'
+          api setup | jq -e 'map(select(.name == "Operator")) | .[0].status == "ok"'
+          api setup | jq -e 'map(select(.name == "kubectl approvals")) | .[0].status == "ok"'
+          # Editing the policy changes decisions without a restart.
+          kubectl patch remediationpolicy default --type merge -p '{"spec":{"approvalTTL":"30m"}}'
+          for i in $(seq 1 15); do api setup | jq -e 'map(select(.name == "Fixes in llm")) | .[0].detail | test("30m")' >/dev/null && break; sleep 2; done
+          api setup | jq -e 'map(select(.name == "Fixes in llm")) | .[0].detail | test("30m")'
+          api audit | jq -e 'map(select(.event == "policy.changed")) | length >= 1'
+          # A bad edit is refused by the CRD schema before Sophron sees it.
+          if kubectl patch remediationpolicy default --type merge -p '{"spec":{"default":"sometimes"}}' 2>/dev/null; then
+            echo "::error::an invalid mode was accepted"; exit 1
+          fi
+          echo "operator: policy live, spoofed approver refused, own approval answered, policy edit applied without restart"
       - name: helm test
         run: helm test sophron --namespace sophron --logs
       - name: Logs on failure
@@ -171,6 +230,23 @@ jobs:
           kubectl -n sophron get pods -o wide
           kubectl -n sophron describe pods
           kubectl -n sophron logs deploy/sophron --tail=200
+
+  generate:
+    name: CRDs match the Go types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: make generate, then no diff
+        run: |
+          make generate
+          if ! git diff --exit-code -- charts/sophron/crds; then
+            echo "::error::charts/sophron/crds is out of date: run make generate and commit"
+            for f in charts/sophron/crds/*.yaml; do echo "===== $f"; cat "$f"; done
+            exit 1
+          fi
 
   dashboard:
     name: dashboard in a browser

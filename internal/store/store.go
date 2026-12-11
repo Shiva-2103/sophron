@@ -216,6 +216,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate findings: %w", err)
 	}
+	if err := migrate(db, "fix_requests", fixMigrations); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate fix requests: %w", err)
+	}
 	return &Store{db: db}, nil
 }
 

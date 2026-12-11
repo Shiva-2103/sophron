@@ -19,6 +19,20 @@ help: ## List available commands
 build: ## Build the collector binary into bin/
 	CGO_ENABLED=0 go build -trimpath -o bin/sophron-collector ./cmd/collector
 
+CONTROLLER_GEN_VERSION ?= v0.19.0
+
+generate: ## Regenerate the CRDs in charts/sophron/crds from api/v1alpha1
+	go run sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_GEN_VERSION) crd paths=./api/... output:crd:artifacts:config=charts/sophron/crds
+
+plugin: ## Build kubectl-sophron into bin/ (put it on your PATH: kubectl sophron fixes)
+	go build -ldflags "-X main.version=$$(git describe --tags --always --dirty)" -o bin/kubectl-sophron ./cmd/kubectl-sophron
+
+crds: ## Install or update the CRDs (needed once before helm upgrade from 0.1.x)
+	kubectl apply --server-side -f charts/sophron/crds/
+
+remediations: ## Fixes as Kubernetes objects (kubectl get remediations)
+	kubectl -n $${SOPHRON_NS:-sophron-system} get remediations,remediationapprovals 2>/dev/null || kubectl -n sophron get remediations,remediationapprovals
+
 test: ## Run unit tests (with the race detector)
 	go test -race -count=1 ./...
 

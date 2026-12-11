@@ -1,0 +1,111 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: remediations.sophron.dev
+spec:
+  group: sophron.dev
+  names:
+    categories:
+    - sophron
+    kind: Remediation
+    listKind: RemediationList
+    plural: remediations
+    shortNames:
+    - rem
+    singular: remediation
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.id
+      name: ID
+      type: integer
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .spec.action.kind
+      name: Action
+      type: string
+    - jsonPath: .spec.action.workloadName
+      name: Workload
+      type: string
+    - jsonPath: .spec.action.value
+      name: Value
+      type: string
+    - jsonPath: .status.decidedBy
+      name: Decided-By
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            properties:
+              action:
+                properties:
+                  container: &id001
+                    type: string
+                  kind: *id001
+                  namespace: *id001
+                  summary: *id001
+                  value: *id001
+                  workloadKind: *id001
+                  workloadName: *id001
+                required:
+                - kind
+                - namespace
+                - summary
+                - workloadKind
+                - workloadName
+                type: object
+              finding:
+                properties:
+                  key: *id001
+                  severity: *id001
+                  title: *id001
+                required:
+                - key
+                - title
+                type: object
+              id:
+                format: int64
+                type: integer
+              mode: *id001
+              observed: *id001
+            required:
+            - action
+            - finding
+            - id
+            - mode
+            type: object
+          status:
+            properties:
+              appliedAt: &id002
+                format: date-time
+                type: string
+              decidedAt: *id002
+              decidedBy: *id001
+              phase: *id001
+              reason: *id001
+              requestedAt: *id002
+              result: *id001
+              verifiedAt: *id002
+            required:
+            - phase
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
