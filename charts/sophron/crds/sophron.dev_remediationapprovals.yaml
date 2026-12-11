@@ -2,6 +2,8 @@
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.19.0
   name: remediationapprovals.sophron.dev
 spec:
   group: sophron.dev
@@ -39,16 +41,34 @@ spec:
     name: v1alpha1
     schema:
       openAPIV3Schema:
+        description: |-
+          RemediationApproval approves or denies a Remediation from kubectl. The
+          approver's Kubernetes name goes into the audit log as kube:<name>.
         properties:
           apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
             type: string
           kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
             type: string
           metadata:
             type: object
           spec:
+            description: RemediationApprovalSpec is one person's decision on one fix.
             properties:
               approver:
+                description: |-
+                  Who decides. The sophron-approver-identity admission policy refuses
+                  the object unless this is the Kubernetes user creating it.
                 maxLength: 253
                 minLength: 1
                 type: string
@@ -58,9 +78,11 @@ spec:
                 - deny
                 type: string
               reason:
+                description: Why, for the audit log.
                 maxLength: 500
                 type: string
               remediation:
+                description: The Remediation to decide on, e.g. fix-7.
                 pattern: ^fix-[0-9]+$
                 type: string
             required:
@@ -72,11 +94,16 @@ spec:
             - message: an approval can't be changed; create a new one
               rule: self == oldSelf
           status:
+            description: RemediationApprovalStatus is Sophron's answer.
             properties:
-              fixPhase: &id001
+              fixPhase:
+                description: The fix's status after the decision.
                 type: string
-              message: *id001
-              phase: *id001
+              message:
+                type: string
+              phase:
+                description: Done or Refused.
+                type: string
               processedAt:
                 format: date-time
                 type: string
