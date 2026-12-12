@@ -1,7 +1,9 @@
-"""Render film.html to sophron-launch.mp4 (silent), one .mp4 per scene, then concat.
+"""Render a film page to an .mp4 (silent), one .mp4 per scene, then concat.
 
-  python3 render.py            # all scenes, then join
-  python3 render.py approve    # re-render one scene, then join again
+  python3 render.py                          # launch film: film.html -> sophron-launch.mp4
+  python3 render.py approve                  # re-render one scene, then join again
+  python3 render.py --film product           # product film: product.html -> sophron-product.mp4
+  python3 render.py --film product dashboard # one scene of the product film
 
 Each frame: render(frame/30) in Chromium, JPEG q92 piped into ffmpeg.
 """
@@ -10,8 +12,13 @@ from playwright.sync_api import sync_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
 FPS = 30
-SCENES_DIR = HERE / "scenes"; SCENES_DIR.mkdir(exist_ok=True)
-OUT = HERE / "sophron-launch.mp4"
+args = sys.argv[1:]
+FILM = "launch"
+if args[:1] == ["--film"]:
+    FILM, args = args[1], args[2:]
+HTML = HERE / ("film.html" if FILM == "launch" else f"{FILM}.html")
+SCENES_DIR = HERE / "scenes" / FILM; SCENES_DIR.mkdir(parents=True, exist_ok=True)
+OUT = HERE / f"sophron-{FILM}.mp4"
 
 
 def render_scene(page, name, a, b):
@@ -35,7 +42,7 @@ def render_scene(page, name, a, b):
 def join(names):
     lst = SCENES_DIR / "list.txt"
     lst.write_text("".join(f"file '{n}.mp4'\n" for n in names))
-    tmp = HERE / "sophron-launch.tmp.mp4"
+    tmp = HERE / f"sophron-{FILM}.tmp.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
                     "-c", "copy", "-movflags", "+faststart", str(tmp)], check=True)
     os.replace(tmp, OUT)
@@ -45,10 +52,10 @@ def join(names):
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(viewport={"width": 1920, "height": 1080})
-    page.goto((HERE / "film.html").as_uri())
+    page.goto(HTML.as_uri())
     page.wait_for_function("window.READY === true")
     scenes = page.evaluate("SCENES")
-    only = set(sys.argv[1:])
+    only = set(args)
     for name, a, b in scenes:
         if not only or name in only:
             render_scene(page, name, a, b)

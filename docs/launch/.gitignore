@@ -5,3 +5,5 @@ scenes/
 stills/
 sound.wav
 sound-norm.wav
+*.raw.wav
+*.norm.wav
