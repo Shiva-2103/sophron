@@ -1,0 +1,7 @@
+node_modules/
+frames/
+*.tmp.mp4
+scenes/
+stills/
+sound.wav
+sound-norm.wav

@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sophron launch film</title>
+<!--
+  Sophron launch film, 1920×1080, 12 s. Nothing animates by itself:
+  render(t) draws the frame for time t (seconds). Open with ?t=6.5 to see one frame.
+  Scene times live in SCENES; render.py and sound.py read the same numbers.
+-->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; src: url(fonts/plus-jakarta-sans-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 700; src: url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 400; src: url(fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 500; src: url(fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 600; src: url(fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 700; src: url(fonts/inter-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url(fonts/jetbrains-mono-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 600; src: url(fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2"); }
+
+:root {
+  --bg: #FBF8F4; --card: #FFFFFF; --line: #ECE4D8; --ink: #1C1B19; --sec: #6C665E; --ter: #8A8379;
+  --brand: #C8643F; --acc: #B5532F; --good: #2F7D4F; --warn: #9A6212; --crit: #A3243B;
+  --head: "Plus Jakarta Sans", sans-serif; --sans: Inter, sans-serif; --mono: "JetBrains Mono", monospace;
+  --lift: 0 2px 2px rgba(90,45,20,.04), 0 40px 90px -40px rgba(120,55,25,.42);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.abs { position: absolute; }
+.glow { position: absolute; border-radius: 50%; filter: blur(110px); }
+
+/* Hook */
+#hook { left: 0; width: 1920px; top: 470px; text-align: center; font-family: var(--head); font-weight: 700;
+  font-size: 88px; letter-spacing: -.03em; line-height: 1.1; white-space: nowrap; }
+#hook .ch { opacity: 0; }
+#caret { position: absolute; width: 6px; height: 92px; background: var(--brand); border-radius: 3px; }
+
+/* Captions above the card */
+.cap { left: 0; width: 1920px; top: 178px; text-align: center; font-family: var(--head); font-weight: 700;
+  font-size: 64px; letter-spacing: -.03em; opacity: 0; white-space: nowrap; }
+.sub { left: 0; width: 1920px; top: 272px; text-align: center; font-size: 36px; color: var(--sec); opacity: 0; }
+
+/* The incident card: the object that travels */
+#card { width: 800px; height: 420px; background: var(--card); border: 2px solid var(--line); border-radius: 36px;
+  box-shadow: var(--lift); transform-origin: 50% 50%; }
+#ring { position: absolute; inset: -2px; border-radius: 36px; border: 4px solid var(--crit); opacity: 0; }
+.row { position: absolute; left: 48px; right: 48px; }
+.pillwrap { top: 40px; height: 56px; }
+.pill { position: absolute; left: 0; top: 0; height: 56px; padding: 0 26px 0 22px; border-radius: 28px; display: flex;
+  align-items: center; gap: 14px; font-weight: 600; font-size: 32px; white-space: nowrap; opacity: 0; }
+.pill i { width: 16px; height: 16px; border-radius: 50%; display: block; }
+.p-crit { background: #F8E3E6; color: var(--crit); } .p-crit i { background: var(--crit); }
+.p-warn { background: #F6EBD9; color: var(--warn); } .p-warn i { background: var(--warn); }
+.p-good { background: #E1F0E6; color: var(--good); } .p-good i { background: var(--good); }
+#restart { position: absolute; right: 0; top: 6px; font-size: 32px; color: var(--crit); display: flex; align-items: center; gap: 12px; }
+#restart svg { width: 36px; height: 36px; }
+.name { top: 128px; font-family: var(--head); font-weight: 700; font-size: 60px; letter-spacing: -.03em; }
+.name span { font-family: var(--sans); font-weight: 500; font-size: 32px; color: var(--ter); letter-spacing: 0; margin-left: 18px; }
+.div { top: 226px; height: 2px; background: var(--line); }
+.mem { top: 252px; height: 52px; font-size: 34px; color: var(--sec); }
+.mem .v { position: absolute; top: -2px; font-family: var(--mono); font-weight: 600; font-size: 40px; white-space: nowrap; }
+.info { top: 336px; height: 48px; font-size: 34px; font-weight: 500; }
+.info > div { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; }
+#badge { position: absolute; right: 40px; top: -32px; height: 64px; padding: 0 28px; border-radius: 32px; background: var(--brand);
+  color: #fff; font-weight: 600; font-size: 34px; display: flex; align-items: center; gap: 12px; white-space: nowrap; opacity: 0;
+  box-shadow: 0 16px 30px -14px rgba(168,70,35,.7); }
+
+/* Slack message (generic chat look, no third-party branding beyond the channel name) */
+.panel { width: 820px; background: var(--card); border: 2px solid var(--line); border-radius: 32px; box-shadow: var(--lift); opacity: 0; }
+#slack { height: 352px; }
+.ph { position: absolute; left: 40px; right: 40px; top: 28px; display: flex; justify-content: space-between; font-size: 32px; }
+.ph b { font-weight: 700; } .ph span { color: var(--ter); }
+.msg { position: absolute; left: 40px; right: 40px; top: 100px; }
+.av { position: absolute; left: 0; top: 0; width: 72px; height: 72px; }
+.mb { position: absolute; left: 96px; right: 0; top: -2px; }
+.mb .who { font-size: 32px; font-weight: 700; } .mb .who span { font-weight: 500; color: var(--ter); margin-left: 12px; }
+.mb .t1 { font-size: 32px; margin-top: 8px; } .mb .t1 b { color: var(--crit); font-weight: 600; }
+.mb .t2 { font-size: 32px; margin-top: 6px; font-family: var(--mono); font-weight: 500; }
+.btns { position: absolute; left: 96px; top: 176px; display: flex; gap: 16px; }
+.btn { height: 64px; padding: 0 34px; border-radius: 14px; font-size: 32px; font-weight: 600; display: flex; align-items: center; }
+.b-ok { background: var(--good); color: #fff; } .b-no { border: 2px solid var(--line); color: var(--sec); }
+.done { position: absolute; left: 96px; top: 184px; font-size: 32px; font-weight: 600; color: var(--good); opacity: 0; white-space: nowrap; }
+
+/* Sophron dashboard approvals */
+#dash { height: 216px; }
+#dash .ph b { display: flex; align-items: center; gap: 14px; }
+#dash .ph svg { width: 40px; height: 40px; }
+.drow { position: absolute; left: 40px; right: 40px; top: 112px; height: 72px; display: flex; align-items: center; justify-content: space-between;
+  border-top: 2px solid var(--line); padding-top: 14px; font-size: 32px; }
+.drow .st { position: relative; width: 360px; height: 60px; flex: none; }
+.drow .st > div { position: absolute; right: 0; top: 0; height: 60px; padding: 0 26px; border-radius: 30px; display: flex; align-items: center; white-space: nowrap; font-weight: 600; }
+.d-ap { background: var(--brand); color: #fff; }
+.d-ok { background: #E1F0E6; color: var(--good); opacity: 0; }
+
+#cursor { width: 44px; height: 56px; opacity: 0; filter: drop-shadow(0 6px 8px rgba(0,0,0,.25)); }
+
+/* End card */
+#mark { width: 168px; height: 168px; left: 876px; top: 236px; opacity: 0; }
+#wm { left: 0; width: 1920px; top: 420px; text-align: center; font-family: var(--head); font-weight: 700; font-size: 72px; letter-spacing: -.035em; opacity: 0; }
+.wmi { display: inline-flex; align-items: baseline; }
+.wmi .o { width: .565em; height: .565em; margin: 0 .03em 0 .02em; transform: translateY(.012em); flex: none; }
+#tag { left: 0; width: 1920px; top: 540px; text-align: center; font-family: var(--head); font-weight: 700; font-size: 64px; letter-spacing: -.03em; line-height: 1.12; }
+#tag div { opacity: 0; } #tag div + div { color: var(--brand); }
+#url { left: 0; width: 1920px; top: 730px; text-align: center; font-family: var(--mono); font-weight: 600; font-size: 40px; opacity: 0; }
+#foot { left: 0; width: 1920px; top: 800px; text-align: center; font-size: 34px; color: var(--ter); opacity: 0; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E07C55"/><stop offset="1" stop-color="#A9472A"/></linearGradient>
+  <mask id="lm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><path d="M0-10C.9-3 3-.9 10 0 3 .9.9 3 0 10-.9 3-3 .9-10 0-3-.9-.9-3 0-10Z" transform="translate(32 32) scale(1.5)" fill="#000"/></mask>
+  <symbol id="lens" viewBox="5 5 54 54"><circle cx="32" cy="32" r="27" fill="url(#kg)" mask="url(#lm)"/></symbol>
+  <symbol id="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="url(#kg)"/><circle cx="32" cy="32" r="18.5" fill="#FFF8F2"/><path d="M0-10C.9-3 3-.9 10 0 3 .9.9 3 0 10-.9 3-3 .9-10 0-3-.9-.9-3 0-10Z" transform="translate(32 32) scale(1.03)" fill="#B9572F"/></symbol>
+</defs></svg>
+
+<div id="stage">
+  <div class="glow" id="g1" style="left:-200px;top:-260px;width:900px;height:700px;background:#F6C9AE"></div>
+  <div class="glow" id="g2" style="left:1250px;top:620px;width:900px;height:700px;background:#F3D9B8"></div>
+
+  <div id="hook" class="abs"></div>
+  <div id="caret"></div>
+
+  <div class="abs cap" id="c-prob">It's down. And still billed.</div>
+  <div class="abs cap" id="c-diag">Sophron finds out why.</div>
+  <div class="abs cap" id="c-appr">Approve in Slack or the dashboard.</div>
+  <div class="abs sub" id="s-appr">Nothing changes until you do.</div>
+  <div class="abs cap" id="c-rcpt">Fixed. With a receipt.</div>
+
+  <div class="abs" id="card">
+    <div id="ring"></div>
+    <div id="badge">Caught in <span id="secs">45</span> s</div>
+    <div class="row pillwrap">
+      <div class="pill p-crit" id="p1"><i></i>OOMKilled</div>
+      <div class="pill p-warn" id="p2"><i></i>Root cause found</div>
+      <div class="pill p-warn" id="p3"><i></i>Waiting for approval</div>
+      <div class="pill p-good" id="p4"><i></i>Fixed · verified</div>
+      <div id="restart"><svg viewBox="0 0 24 24" id="rsvg"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>restarting</div>
+    </div>
+    <div class="row name">llm-server<span>namespace llm</span></div>
+    <div class="row div"></div>
+    <div class="row mem">memory limit
+      <span class="v" id="m-old" style="right:0;color:var(--crit)">512Mi</span>
+      <span class="v" id="m-arrow" style="right:0;opacity:0">512Mi <span style="color:var(--brand)">→</span> 768Mi</span>
+      <span class="v" id="m-new" style="right:0;color:var(--good);opacity:0">768Mi ✓</span>
+    </div>
+    <div class="row info">
+      <div id="i1" style="color:var(--crit)">Crash loop · the node is still billed</div>
+      <div id="i2">Needs ~900 MiB. The limit is 512Mi.</div>
+      <div id="i3">Fix: raise the limit to 768Mi</div>
+      <div id="i4" style="color:var(--sec)">Approved by <span style="font-family:var(--mono);color:var(--ink)">slack:shiva</span></div>
+      <div id="i5"><span style="font-family:var(--mono);font-weight:600" id="price">$0.33</span> per 1M tokens · serving again</div>
+    </div>
+  </div>
+
+  <div class="abs panel" id="slack">
+    <div class="ph"><b># llm-alerts</b><span>Slack</span></div>
+    <div class="msg">
+      <svg class="av"><use href="#logo"/></svg>
+      <div class="mb">
+        <div class="who">Sophron<span>now</span></div>
+        <div class="t1"><b>Critical</b> · llm-server OOMKilled</div>
+        <div class="t2">memory 512Mi → 768Mi</div>
+      </div>
+      <div class="btns" id="sbtns"><div class="btn b-ok" id="sok">Approve</div><div class="btn b-no">Deny</div></div>
+      <div class="done" id="sdone">✓ You approved this fix</div>
+    </div>
+  </div>
+
+  <div class="abs panel" id="dash">
+    <div class="ph"><b><svg><use href="#logo"/></svg>Sophron · Approvals</b><span id="dwait">1 fix waiting</span></div>
+    <div class="drow"><span style="white-space:nowrap">llm-server → <span style="font-family:var(--mono);font-weight:600">768Mi</span></span>
+      <div class="st"><div class="d-ap" id="dap">Approve</div><div class="d-ok" id="dok">Approved · slack:shiva</div></div>
+    </div>
+  </div>
+
+  <svg class="abs" id="cursor" viewBox="0 0 22 28"><path d="M2 2v21l5.5-5 3.6 8 3.4-1.5-3.6-7.8H18Z" fill="#1C1B19" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>
+
+  <svg class="abs" id="mark"><use href="#logo"/></svg>
+  <div class="abs" id="wm"><span class="wmi">s<svg class="o"><use href="#lens"/></svg>phron</span></div>
+  <div class="abs" id="tag"><div>Every problem has a price.</div><div>Every fix has a receipt.</div></div>
+  <div class="abs" id="url">github.com/Shiva-2103/sophron</div>
+  <div class="abs" id="foot">Open source · runs in your cluster · nothing leaves</div>
+</div>
+
+<script>
+// Scene boundaries in seconds (frames at 30 fps: 60, 60, 42, 66, 42, 90 = 360).
+const SCENES = [
+  ["hook", 0.0, 2.0], ["problem", 2.0, 4.0], ["diagnosis", 4.0, 5.4],
+  ["approve", 5.4, 7.6], ["receipt", 7.6, 9.0], ["end", 9.0, 12.0],
+];
+const DURATION = 12;
+
+// Helpers
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const back = p => { const c = 1.5; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+// fade in over [a, a+d], out over [b-d2, b]
+const win = (t, a, b, d = .3, d2 = .25) => Math.min(easeOut(prog(t, a, a + d)), 1 - easeInOut(prog(t, b - d2, b)));
+const $ = id => document.getElementById(id);
+
+// Hook text laid out in full from the start; untyped characters are invisible.
+const HOOK = "Why did the model pod restart again?";
+$("hook").innerHTML = [...HOOK].map(c => `<span class="ch">${c === " " ? "&nbsp;" : c}</span>`).join("");
+const chars = [...document.querySelectorAll("#hook .ch")];
+const TYPE_A = 0.15, TYPE_B = 1.45;   // typing window; sound.py uses the same
+
+function set(el, o, x = 0, y = 0, s = 1) {
+  el.style.opacity = o;
+  el.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+}
+
+// Card layout positions (left, top) per beat.
+const CARD_C = [560, 380], CARD_L = [120, 380];
+
+function render(t) {
+  // Background glow drifts slowly
+  $("g1").style.transform = `translate(${Math.sin(t * .4) * 40}px, ${t * 6}px)`;
+  $("g2").style.transform = `translate(${-t * 8}px, ${Math.cos(t * .5) * 30}px)`;
+
+  // --- Hook 0–2 s, leaves 2.0–2.45
+  const n = Math.floor(prog(t, TYPE_A, TYPE_B) * chars.length + 1e-6);
+  chars.forEach((c, i) => c.style.opacity = i < n ? 1 : 0);
+  const hOut = easeInOut(prog(t, 2.0, 2.45));
+  set($("hook"), 1 - hOut, 0, -lerp(0, 260, hOut), lerp(1, .8, hOut));
+  const last = chars[Math.max(0, n - 1)], hr = $("hook").getBoundingClientRect();
+  const cx = n === 0 ? chars[0].offsetLeft : last.offsetLeft + last.offsetWidth;
+  $("caret").style.left = (cx + 6) + "px";
+  $("caret").style.top = "480px";
+  const blink = t > TYPE_B ? (Math.floor((t - TYPE_B) * 2.5) % 2 ? .15 : 1) : 1;
+  $("caret").style.opacity = t < 0.05 ? 0 : (1 - hOut) * blink * (t < 2.0 ? 1 : 0);
+
+  // --- Captions
+  set($("c-prob"), win(t, 2.5, 4.0), 0, 18 * (1 - easeOut(prog(t, 2.5, 2.85))));
+  set($("c-diag"), win(t, 4.05, 5.4), 0, 18 * (1 - easeOut(prog(t, 4.05, 4.4))));
+  set($("c-appr"), win(t, 5.45, 7.6), 0, 18 * (1 - easeOut(prog(t, 5.45, 5.8))));
+  set($("s-appr"), win(t, 5.7, 7.6), 0, 14 * (1 - easeOut(prog(t, 5.7, 6.05))));
+  set($("c-rcpt"), win(t, 7.7, 9.05), 0, 18 * (1 - easeOut(prog(t, 7.7, 8.05))));
+
+  // --- Card: pops in at 2.15, slides left for approvals, back for the receipt, shrinks into the logo
+  const cin = prog(t, 2.15, 2.6);
+  const toL = easeInOut(prog(t, 5.4, 5.9)), toC = easeInOut(prog(t, 7.6, 8.1));
+  const side = toL * (1 - toC);
+  let cxp = lerp(CARD_C[0], CARD_L[0], side), cyp = CARD_C[1];
+  let cs = cin > 0 ? lerp(.86, 1, back(cin)) : 0;
+  let co = easeOut(prog(t, 2.15, 2.4));
+  const shrink = easeInOut(prog(t, 9.0, 9.6));
+  // shrink towards the logo mark centre (960, 320)
+  cxp = lerp(cxp, 960 - 400, shrink); cyp = lerp(cyp, 320 - 210, shrink);
+  cs *= lerp(1, .2, shrink); co *= 1 - easeInOut(prog(t, 9.35, 9.65));
+  // red pulses during the problem
+  const pulse = t < 4 ? Math.max(0, Math.sin(Math.PI * prog(t, 2.7, 3.05)), Math.sin(Math.PI * prog(t, 3.25, 3.6))) : 0;
+  $("card").style.left = cxp + "px"; $("card").style.top = cyp + "px";
+  $("card").style.opacity = co;
+  $("card").style.transform = `scale(${cs * (1 + pulse * .012)})`;
+  $("ring").style.opacity = pulse * .9;
+
+  // Pills (status of the travelling card)
+  const pill = (id, a, b) => { const p = prog(t, a, a + .3); set($(id), win(t, a, b, .3, .2), 0, 0, b < 99 || t < a + .3 ? lerp(.9, 1, back(p)) : 1); };
+  pill("p1", 2.2, 4.15); pill("p2", 4.15, 5.55); pill("p3", 5.55, 7.85); pill("p4", 7.85, 99);
+  // restart icon spins while broken
+  $("rsvg").style.transform = `rotate(${t * 220}deg)`;
+  $("restart").style.opacity = 1 - easeOut(prog(t, 4.0, 4.3));
+
+  // Memory value: 512Mi (red) → "512Mi → 768Mi" → 768Mi ✓
+  const a0 = easeOut(prog(t, 5.5, 5.62)), a1 = easeOut(prog(t, 5.62, 5.95)), a2 = easeOut(prog(t, 7.85, 8.15));
+  set($("m-old"), 1 - a0, 0, 0);
+  set($("m-arrow"), a1 * (1 - easeOut(prog(t, 7.8, 7.9))), lerp(30, 0, a1), 0);
+  set($("m-new"), a2, lerp(30, 0, a2), 0, lerp(.9, 1, back(prog(t, 7.85, 8.2))));
+
+  // Info line per beat
+  const info = (id, a, b) => set($(id), win(t, a, b, .3, .2), lerp(16, 0, easeOut(prog(t, a, a + .3))), 0);
+  info("i1", 2.35, 4.1); info("i2", 4.25, 5.55); info("i3", 5.6, 6.65); info("i4", 6.7, 7.85); info("i5", 7.95, 99);
+  $("price").textContent = "$" + (0.33 * easeOut(prog(t, 7.95, 8.5))).toFixed(2);
+
+  // Badge: caught in 45 s, counts up
+  const bp = prog(t, 4.1, 4.45);
+  $("badge").style.opacity = t < 4.1 ? 0 : 1 - easeInOut(prog(t, 5.4, 5.6));
+  $("badge").style.transform = `scale(${lerp(.6, 1, back(bp))})`;
+  $("secs").textContent = Math.round(45 * easeOut(prog(t, 4.15, 4.75)));
+
+  // Panels: Slack and the dashboard, on the right during approvals
+  const pin = (a) => easeOut(prog(t, a, a + .4));
+  const pout = easeInOut(prog(t, 7.55, 7.85));
+  $("slack").style.left = "1000px"; $("slack").style.top = "380px";
+  $("dash").style.left = "1000px"; $("dash").style.top = "772px";
+  set($("slack"), pin(5.8) * (1 - pout), lerp(60, 0, back(prog(t, 5.8, 6.2))), 0);
+  set($("dash"), pin(5.95) * (1 - pout), lerp(60, 0, back(prog(t, 5.95, 6.35))), 0);
+
+  // Cursor moves to Slack's Approve and presses it at 6.5 s
+  const ok = $("sok").getBoundingClientRect();
+  const tx = ok.left + ok.width * .55, ty = ok.top + ok.height * .55;
+  const mv = easeInOut(prog(t, 6.0, 6.45));
+  const press = Math.sin(Math.PI * prog(t, 6.45, 6.6));
+  $("cursor").style.left = lerp(1820, tx, mv) + "px"; $("cursor").style.top = lerp(1010, ty, mv) + "px";
+  set($("cursor"), easeOut(prog(t, 5.95, 6.15)) * (1 - easeOut(prog(t, 6.9, 7.15))), 0, 0, 1 - press * .12);
+  $("sok").style.transform = `scale(${1 - press * .06})`;
+  // After the press: Slack shows approved, the dashboard row flips, the card says who approved
+  const dn = easeOut(prog(t, 6.6, 6.85));
+  $("sbtns").style.opacity = 1 - dn;
+  set($("sdone"), dn, lerp(-12, 0, dn), 0);
+  const df = prog(t, 6.75, 7.05);
+  $("dap").style.opacity = 1 - easeOut(df);
+  set($("dok"), easeOut(df), 0, 0, lerp(.9, 1, back(df)));
+  $("dwait").textContent = t < 6.9 ? "1 fix waiting" : "Nothing waiting";
+
+  // --- End card 9–12 s
+  const mk = prog(t, 9.35, 9.8);
+  set($("mark"), easeOut(prog(t, 9.35, 9.55)), 0, 0, lerp(.5, 1, back(mk)));
+  $("mark").style.transform += ` rotate(${lerp(-90, 0, easeOut(mk))}deg)`;
+  set($("wm"), easeOut(prog(t, 9.55, 9.9)), 0, lerp(20, 0, easeOut(prog(t, 9.55, 9.9))));
+  const tg = document.querySelectorAll("#tag div");
+  set(tg[0], easeOut(prog(t, 9.8, 10.15)), 0, lerp(22, 0, easeOut(prog(t, 9.8, 10.15))));
+  set(tg[1], easeOut(prog(t, 10.0, 10.35)), 0, lerp(22, 0, easeOut(prog(t, 10.0, 10.35))));
+  set($("url"), easeOut(prog(t, 10.25, 10.6)), 0, lerp(16, 0, easeOut(prog(t, 10.25, 10.6))));
+  set($("foot"), easeOut(prog(t, 10.4, 10.75)), 0, 0);
+}
+
+window.SCENES = SCENES; window.DURATION = DURATION; window.render = render;
+document.fonts.ready.then(() => {
+  const q = new URLSearchParams(location.search).get("t");
+  render(q === null ? 0 : parseFloat(q));
+  window.READY = true;
+});
+</script>
+</body>
+</html>
