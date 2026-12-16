@@ -106,6 +106,21 @@ Weeks 17 to 20. Fix things with a human in the loop.
 
 Learn: operators, custom resources, safe automation
 
+## Phase 6b: Operator
+
+The approvals half shipped in v0.1.3. This is the Kubernetes half that ARCHITECTURE promised, plus a test on a real cluster.
+
+- [x] `RemediationPolicy` custom resource: `kubectl get remediationpolicy` shows the live policy; editing it changes decisions with no restart
+- [x] Every fix request is a `Remediation` object with its status kept in sync
+- [x] `kubectl sophron approve 7 --reason "..."`; the audit names the Kubernetes user (`kube:<user>`)
+- [x] A spoofed approver name is refused by the API server (ValidatingAdmissionPolicy)
+- [x] Pending fixes expire (`approvalTTL`); a fix is refused if the workload changed since it was proposed
+- [x] Chart: CRDs, approver and policy-admin roles; CI checks it all on kind
+- [ ] Real-time test on a non-kind cluster from the published chart ([checklist](REALTIME-TEST.md))
+- [ ] Tag v0.2.0
+
+Learn: custom resources, reconcile loops, CEL admission policies, kubectl plugins, RBAC design, game days
+
 ## Phase 7: LLM explanations
 
 Weeks 21 to 22.

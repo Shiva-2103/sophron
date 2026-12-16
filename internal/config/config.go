@@ -35,6 +35,8 @@ type Config struct {
 
 	Fixes              bool
 	PolicyFile         string
+	Operator           bool   // watch the sophron.dev custom resources
+	Namespace          string // where Sophron runs: Remediations and approvals live here
 	AdminPasswordFile  string
 	ViewerPasswordFile string
 	DashboardURL       string
@@ -73,6 +75,8 @@ func Parse(args []string) (*Config, error) {
 	fs.StringVar(&c.PricingFile, "pricing-file", env("SOPHRON_PRICING_FILE", ""), "price file: node prices, owned hardware, reference APIs (empty: OpenCost or default prices)")
 	fs.BoolVar(&c.Fixes, "fixes", envBool("SOPHRON_FIXES", true), "turn suggested actions into fix requests that can be approved")
 	fs.StringVar(&c.PolicyFile, "policy-file", env("SOPHRON_POLICY_FILE", ""), "fix policy: auto/approve/never per action, allowed namespaces (empty: approve, no namespaces)")
+	fs.BoolVar(&c.Operator, "operator", envBool("SOPHRON_OPERATOR", true), "use the RemediationPolicy, mirror fixes as Remediation objects, accept kubectl approvals (needs the CRDs)")
+	fs.StringVar(&c.Namespace, "namespace", env("POD_NAMESPACE", "sophron"), "Sophron's own namespace, for Remediations and approvals")
 	fs.StringVar(&c.AdminPasswordFile, "admin-password-file", env("SOPHRON_ADMIN_PASSWORD_FILE", "/etc/sophron/admin/password"), "dashboard admin password file (missing: read-only, no approvals)")
 	fs.StringVar(&c.ViewerPasswordFile, "viewer-password-file", env("SOPHRON_VIEWER_PASSWORD_FILE", "/etc/sophron/admin/viewer-password"), "optional read-only viewer password file")
 	fs.BoolVar(&c.InsecureHTTP, "insecure-http-cookies", envBool("SOPHRON_INSECURE_HTTP_COOKIES", false), "lab only: allow sign-in over plain http on a public address")

@@ -23,12 +23,9 @@ ssh -i ~/.ssh/<your-key>.pem ubuntu@<public-ip>
 
 ## 2. Get the code
 
-The repo is private, so use a GitHub token (fine-grained, read-only, `sophron` repo only):
-
 ```bash
 git clone https://github.com/Shiva-2103/sophron.git
 cd sophron
-git switch phase-1/kind-lab
 ```
 
 ## 3. Install tools (once)

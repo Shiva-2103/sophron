@@ -15,6 +15,7 @@ import (
 	"github.com/Shiva-2103/sophron/internal/config"
 	"github.com/Shiva-2103/sophron/internal/fixes"
 	"github.com/Shiva-2103/sophron/internal/notify"
+	"github.com/Shiva-2103/sophron/internal/operator"
 	"github.com/Shiva-2103/sophron/internal/prom"
 	"github.com/Shiva-2103/sophron/internal/store"
 )
@@ -22,8 +23,12 @@ import (
 // doctor returns the setup checks behind the dashboard's Setup page and
 // `make doctor`: each says what's wrong and the exact fix.
 func doctor(cfg *config.Config, p prom.Querier, c *collector.Collector, db *store.Store, k kubernetes.Interface,
-	authn *auth.Auth, slack *notify.Slack, policy fixes.Policy) func(context.Context) []api.Check {
+	authn *auth.Auth, slack *notify.Slack, manager *fixes.Manager, op *operator.Operator) func(context.Context) []api.Check {
 	return func(ctx context.Context) []api.Check {
+		var policy fixes.Policy
+		if manager != nil {
+			policy = manager.CurrentPolicy()
+		}
 		var out []api.Check
 		add := func(name, status, detail, fix string) {
 			out = append(out, api.Check{Name: name, Status: status, Detail: detail, Fix: fix})
@@ -132,9 +137,39 @@ func doctor(cfg *config.Config, p prom.Querier, c *collector.Collector, db *stor
 				}
 				ok := canUpdate(ctx, k, ns)
 				if ok {
-					add("Fixes in "+ns, "ok", "allowed by policy and RBAC (default mode: "+policy.Default+")", "")
+					detail := "allowed by policy and RBAC (default mode: " + policy.Default + ")"
+					if policy.ApprovalTTL != "" {
+						detail += ", fixes expire after " + policy.ApprovalTTL
+					}
+					add("Fixes in "+ns, "ok", detail, "")
 				} else {
 					add("Fixes in "+ns, "fail", "the policy allows "+ns+" but RBAC doesn't let Sophron update Deployments there", "Apply the sophron-fixer Role and RoleBinding in "+ns)
+				}
+			}
+		}
+
+		switch {
+		case !cfg.Fixes:
+		case op == nil:
+			add("Operator", "skip", "off (--operator=false): the policy comes from the file, no Remediation objects, no kubectl approvals", "")
+		default:
+			st := op.Status()
+			switch {
+			case !st.Running:
+				add("Operator", "warn", st.Message, "helm upgrade installs the CRDs from charts/sophron/crds; then restart Sophron")
+			case st.SyncError != "":
+				add("Operator", "warn", "Remediation sync failed: "+st.SyncError, "Check Sophron's RBAC for remediations in "+cfg.Namespace)
+			default:
+				add("Operator", "ok", "policy from "+st.PolicySource+"; fixes shown as Remediation objects in "+cfg.Namespace, "")
+			}
+			if st.PolicyError != "" {
+				add("RemediationPolicy", "fail", st.PolicyError, "kubectl edit remediationpolicy default")
+			}
+			if st.Running {
+				if op.CheckAdmissionPolicy(ctx) {
+					add("kubectl approvals", "ok", "the "+operator.AdmissionPolicyName+" admission policy proves who approves", "")
+				} else {
+					add("kubectl approvals", "warn", "the "+operator.AdmissionPolicyName+" admission policy is missing, so kubectl approvals are refused (dashboard and Slack still work)", "Kubernetes 1.30+ and helm upgrade with approvals.admissionPolicy=true")
 				}
 			}
 		}

@@ -191,7 +191,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		code := http.StatusInternalServerError
-		if errors.Is(err, fixes.ErrNotPending) {
+		if errors.Is(err, fixes.ErrNotPending) || errors.Is(err, fixes.ErrExpired) || errors.Is(err, fixes.ErrDrifted) {
 			code = http.StatusConflict
 		}
 		writeJSON(w, code, map[string]any{"error": err.Error(), "fix": req})

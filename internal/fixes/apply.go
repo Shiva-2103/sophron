@@ -2,6 +2,9 @@ package fixes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -31,6 +34,8 @@ const maxMemoryRaise = 4
 type KubeApplier struct {
 	Client      kubernetes.Interface
 	MaxReplicas int32 // scale-up never goes above this (default 5)
+	// When set, read the limit from here each time (the live policy).
+	MaxReplicasFrom func() int32
 }
 
 // Apply makes one change and says what it did.
@@ -46,6 +51,54 @@ func (k KubeApplier) Apply(ctx context.Context, a rules.Action) (string, error) 
 		return k.rolloutUndo(ctx, a)
 	}
 	return "", fmt.Errorf("unknown action %q", a.Kind)
+}
+
+// Observe reads the value an action would change: the container's memory
+// limit, the replica count, or (for restarts and rollbacks) a short hash
+// of the pod template. The manager compares it before applying a fix.
+func (k KubeApplier) Observe(ctx context.Context, a rules.Action) (string, error) {
+	var tpl *corev1.PodTemplateSpec
+	var replicas *int32
+	switch a.WorkloadKind {
+	case "Deployment":
+		d, err := k.Client.AppsV1().Deployments(a.Namespace).Get(ctx, a.WorkloadName, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		tpl, replicas = &d.Spec.Template, d.Spec.Replicas
+	case "StatefulSet":
+		s, err := k.Client.AppsV1().StatefulSets(a.Namespace).Get(ctx, a.WorkloadName, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		tpl, replicas = &s.Spec.Template, s.Spec.Replicas
+	default:
+		return "", fmt.Errorf("can't read a %s", a.WorkloadKind)
+	}
+	switch a.Kind {
+	case rules.ActionSetMemoryLimit:
+		for _, c := range tpl.Spec.Containers {
+			if c.Name == a.Container {
+				if q, ok := c.Resources.Limits[corev1.ResourceMemory]; ok {
+					return "memory " + q.String(), nil
+				}
+				return "memory none", nil
+			}
+		}
+		return "", fmt.Errorf("container %q not found", a.Container)
+	case rules.ActionScaleUp:
+		n := int32(1)
+		if replicas != nil {
+			n = *replicas
+		}
+		return "replicas " + strconv.Itoa(int(n)), nil
+	}
+	b, err := json.Marshal(tpl)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "template " + hex.EncodeToString(sum[:])[:12], nil
 }
 
 var update = metav1.UpdateOptions{FieldManager: FieldManager}
@@ -125,6 +178,11 @@ func (k KubeApplier) setMemoryLimit(ctx context.Context, a rules.Action) (string
 
 func (k KubeApplier) scaleUp(ctx context.Context, a rules.Action) (string, error) {
 	maxR := k.MaxReplicas
+	if k.MaxReplicasFrom != nil {
+		if v := k.MaxReplicasFrom(); v > 0 {
+			maxR = v
+		}
+	}
 	if maxR == 0 {
 		maxR = 5
 	}

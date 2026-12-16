@@ -63,6 +63,28 @@ policy:
   namespaces: []          # e.g. [llm]
   maxReplicas: 3
   actions: {}             # e.g. { rollout-restart: auto, rollout-undo: approve }
+  approvalTTL: ""         # e.g. 4h: a fix nobody decides on expires. Empty: never
+
+# The Kubernetes side of fixes (sophron.dev custom resources, in crds/).
+operator:
+  enabled: true
+  # Render the RemediationPolicy "default" from `policy` above. Edits made
+  # with kubectl edit last until the next helm upgrade; set false to manage
+  # the RemediationPolicy yourself (GitOps) and keep `policy` as the fallback.
+  managePolicy: true
+
+# kubectl sophron approve: who may approve, and proof of who they are.
+approvals:
+  # A ValidatingAdmissionPolicy (Kubernetes 1.30+) that refuses any
+  # RemediationApproval whose approver isn't the user creating it. Without
+  # it, Sophron refuses kubectl approvals.
+  admissionPolicy: true
+  # Bind the sophron-approver ClusterRole (create approvals, read fixes).
+  approverGroups: []      # e.g. [oncall]
+  approverUsers: []
+  # Bind the sophron-policy-admin ClusterRole (edit the RemediationPolicy).
+  policyAdminGroups: []   # e.g. [platform-leads]
+  policyAdminUsers: []
 
 service:
   type: ClusterIP

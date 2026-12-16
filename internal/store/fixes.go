@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS fix_requests (
   reason       TEXT,
   applied_at   INTEGER,
   result       TEXT,
-  verified_at  INTEGER
+  verified_at  INTEGER,
+  observed     TEXT
 );
 CREATE INDEX IF NOT EXISTS fix_requests_finding ON fix_requests (finding_id);
 CREATE INDEX IF NOT EXISTS fix_requests_status ON fix_requests (status);
@@ -46,7 +47,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );`
 
 const fixColumns = `id, finding_id, finding_key, title, severity, action, mode, status, requested_at,
-  decided_by, decided_at, reason, applied_at, result, verified_at`
+  decided_by, decided_at, reason, applied_at, result, verified_at, observed`
+
+// fixMigrations add fix_requests columns newer than the first release.
+var fixMigrations = []column{{"observed", "TEXT"}}
 
 // InsertFix stores a new fix request.
 func (s *Store) InsertFix(ctx context.Context, r fixes.Request) (int64, error) {
@@ -55,13 +59,29 @@ func (s *Store) InsertFix(ctx context.Context, r fixes.Request) (int64, error) {
 		return 0, err
 	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO fix_requests
-		(finding_id, finding_key, title, severity, action, mode, status, requested_at, reason)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.FindingID, r.FindingKey, r.Title, r.Severity, string(a), r.Mode, r.Status, r.RequestedAt.UnixMilli(), r.Reason)
+		(finding_id, finding_key, title, severity, action, mode, status, requested_at, reason, observed)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.FindingID, r.FindingKey, r.Title, r.Severity, string(a), r.Mode, r.Status, r.RequestedAt.UnixMilli(), r.Reason, r.Observed)
 	if err != nil {
 		return 0, fmt.Errorf("insert fix: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// RestoreFix puts back a request saved elsewhere (a Remediation object),
+// keeping its id. It does nothing if that id already exists.
+func (s *Store) RestoreFix(ctx context.Context, r fixes.Request) error {
+	a, err := json.Marshal(r.Action)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO fix_requests
+		(id, finding_id, finding_key, title, severity, action, mode, status, requested_at,
+		 decided_by, decided_at, reason, applied_at, result, verified_at, observed)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.FindingID, r.FindingKey, r.Title, r.Severity, string(a), r.Mode, r.Status, r.RequestedAt.UnixMilli(),
+		r.DecidedBy, ms(r.DecidedAt), r.Reason, ms(r.AppliedAt), r.Result, ms(r.VerifiedAt), r.Observed)
+	return err
 }
 
 // UpdateFix saves a request's status and outcome.
@@ -115,17 +135,18 @@ func (s *Store) fixes(ctx context.Context, q string, args ...any) ([]fixes.Reque
 			r                            fixes.Request
 			action                       string
 			severity, by, reason, result sql.NullString
+			observed                     sql.NullString
 			requested                    int64
 			decided, applied, verified   sql.NullInt64
 		)
 		if err := rows.Scan(&r.ID, &r.FindingID, &r.FindingKey, &r.Title, &severity, &action, &r.Mode, &r.Status,
-			&requested, &by, &decided, &reason, &applied, &result, &verified); err != nil {
+			&requested, &by, &decided, &reason, &applied, &result, &verified, &observed); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(action), &r.Action); err != nil {
 			return nil, fmt.Errorf("fix %d action: %w", r.ID, err)
 		}
-		r.Severity, r.DecidedBy, r.Reason, r.Result = severity.String, by.String, reason.String, result.String
+		r.Severity, r.DecidedBy, r.Reason, r.Result, r.Observed = severity.String, by.String, reason.String, result.String, observed.String
 		r.RequestedAt = time.UnixMilli(requested).UTC()
 		r.DecidedAt, r.AppliedAt, r.VerifiedAt = fromMS(decided), fromMS(applied), fromMS(verified)
 		out = append(out, r)

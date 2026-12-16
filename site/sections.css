@@ -18,8 +18,10 @@
 .herotext { display: grid; justify-items: center; text-align: center; gap: 22px; }
 .pill { display: inline-block; padding: 8px 18px; border-radius: 999px; font-size: 14.5px; color: var(--sec); box-shadow: inset 0 1px 0 #fff; }
 .hero h1 { font-size: clamp(36px, 5.6vw, 76px); text-wrap: wrap; }
-.hero h1 span { color: var(--brand); }
-.hero .lede { max-width: 50ch; }
+.hero h1 .ln { display: block; }
+.hero h1 .ac { color: var(--brand); }
+.hero h1 .mbr { display: none; }
+.hero .lede { max-width: 50ch; text-wrap: balance; }
 .ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
 .ctas .btn.pri .ico { opacity: .8; }
 
@@ -144,6 +146,10 @@
   .navbar { height: 56px; padding-left: 14px; }
   .brand { font-size: 18px; }
   .pill { font-size: 13px; padding: 7px 14px; }
+  /* Headline: two even sentences, each on two lines, sized to fit any phone */
+  .hero h1 { font-size: clamp(32px, 9.6vw, 42px); line-height: 1.04; display: grid; gap: .28em; }
+  .hero h1 .mbr { display: inline; }
+  .hero .lede { font-size: 16px; max-width: 34ch; }
   .ctas { width: 100%; }
   .ctas .btn { width: 100%; }
   .r { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 14px; font-size: 14px; }
@@ -157,4 +163,7 @@
   .cmd code { font-size: 12.5px; }
   .copy span { display: none; }
   .fin nav { margin-left: 0; }
+}
+@media (max-width: 360px) {
+  .pill { font-size: 11px; padding: 6px 10px; white-space: nowrap; }
 }

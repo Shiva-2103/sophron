@@ -17,6 +17,20 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]
     verbs: ["get"]
+  {{- if .Values.operator.enabled }}
+  # Operator: read the policy and approvals, write its own status.
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediationpolicies", "remediationapprovals"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["sophron.dev"]
+    resources: ["remediationpolicies/status", "remediationapprovals/status"]
+    verbs: ["get", "update", "patch"]
+  # Is the approver-identity admission policy installed?
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingadmissionpolicies", "validatingadmissionpolicybindings"]
+    resourceNames: ["sophron-approver-identity"]
+    verbs: ["get"]
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
