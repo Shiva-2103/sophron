@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -232,5 +233,63 @@ func TestAuthAndApprovals(t *testing.T) {
 	}
 	if h := out.Header().Get("Content-Security-Policy"); !strings.Contains(h, "default-src 'self'") {
 		t.Errorf("missing CSP: %q", h)
+	}
+}
+
+func TestSecurityHeadersAndAuditClipping(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(dir+"/admin", []byte("admin-password-1"), 0o600)
+	a, _ := auth.New(auth.Config{AdminPasswordFile: dir + "/admin"})
+	aw := &fakeAudit{}
+	h := (&Server{Store: &fakeStore{}, Interval: time.Second, Status: func() collector.Status { return collector.Status{} },
+		Auth: a, AuditWriter: aw}).Handler()
+
+	rec := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", "/api/v1/login", strings.NewReader(`{"name":"`+strings.Repeat("x", 3000)+`","password":"nope"}`))
+	r.Header.Set("X-Sophron", "1")
+	h.ServeHTTP(rec, r)
+	if rec.Code != 401 {
+		t.Fatalf("bad login: %d", rec.Code)
+	}
+	if len(aw.entries) != 1 || len([]rune(aw.entries[0].Actor)) > 65 {
+		t.Errorf("a long name must be clipped in the audit log: %+v", aw.entries)
+	}
+	for _, k := range []string{"Content-Security-Policy", "X-Frame-Options", "Cross-Origin-Opener-Policy", "Permissions-Policy", "X-Content-Type-Options"} {
+		if rec.Header().Get(k) == "" {
+			t.Errorf("missing %s", k)
+		}
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Error("API answers must not be cached")
+	}
+	if rec.Header().Get("Strict-Transport-Security") != "" {
+		t.Error("no HSTS over plain http")
+	}
+	r = httptest.NewRequest("GET", "/healthz", nil)
+	r.Header.Set("X-Forwarded-Proto", "https")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Header().Get("Strict-Transport-Security") == "" {
+		t.Error("HSTS behind an https proxy")
+	}
+}
+
+type fakeAudit struct{ entries []fixes.AuditEntry }
+
+func (f *fakeAudit) AppendAudit(_ context.Context, e fixes.AuditEntry) error {
+	f.entries = append(f.entries, e)
+	return nil
+}
+
+func TestWriteJSONRefusesNaN(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSON(rec, http.StatusOK, map[string]float64{"x": math.NaN()})
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "could not encode") {
+		t.Errorf("NaN: %d %q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	writeJSON(rec, http.StatusCreated, map[string]int{"x": 1})
+	if rec.Code != http.StatusCreated || !strings.HasSuffix(rec.Body.String(), "}\n") {
+		t.Errorf("ok: %d %q", rec.Code, rec.Body.String())
 	}
 }

@@ -16,8 +16,8 @@ Timing assumes 8 to 10 hours a week.
 
 Week 1
 
-- [ ] Repo with license, README and docs
-- [ ] Plan merged into `main`
+- [x] Repo with license, README and docs
+- [x] Plan merged into `main`
 - [ ] Project board with Phase 1 issues
 
 Learn: open-source repo setup, working with pull requests
@@ -78,13 +78,16 @@ Learn: Kubernetes FinOps, GPU memory math, quantization
 
 Weeks 13 to 16. Something strangers can install.
 
-- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup; light and dark (`make dashboard`, `make demo`)
+- [x] Dashboard: overview, models, problems, approvals, cost, activity, setup (`make dashboard`, `make demo`)
 - [x] Sign-in with admin and viewer roles
 - [x] Helm chart (`charts/sophron`), linted and rendered in CI
 - [x] Doctor: setup checks with the fix for each (`make doctor`, Setup page)
 - [x] Dashboard polish: model detail page (charts, pods, history, API comparison), phone layout, data freshness, confirm-to-approve, browser-tested
-- [ ] `helm install` tested on a fresh cluster (needs a published image)
-- [ ] Release v0.1.0 and share it
+- [x] `helm install` tested on a fresh cluster (CI does it on every pull request)
+- [x] Release v0.1.0 (now v0.1.3)
+- [x] Dashboard redesign: icon rail, "Needs you" on the overview, the website's look
+- [x] Security pass: sign-in limits, safer fixes, more headers, govulncheck, CodeQL, signed releases, browser test in CI
+- [ ] Share it
 - [ ] 10 people outside us have tried it
 
 Learn: Helm chart design, releases, building in public
@@ -102,6 +105,21 @@ Weeks 17 to 20. Fix things with a human in the loop.
 - [x] `make e2e-check` passes in the lab (3 approved steps: 512Mi → 768Mi → 1280Mi → 2Gi)
 
 Learn: operators, custom resources, safe automation
+
+## Phase 6b: Operator
+
+The approvals half shipped in v0.1.3. This is the Kubernetes half that ARCHITECTURE promised, plus a test on a real cluster.
+
+- [x] `RemediationPolicy` custom resource: `kubectl get remediationpolicy` shows the live policy; editing it changes decisions with no restart
+- [x] Every fix request is a `Remediation` object with its status kept in sync
+- [x] `kubectl sophron approve 7 --reason "..."`; the audit names the Kubernetes user (`kube:<user>`)
+- [x] A spoofed approver name is refused by the API server (ValidatingAdmissionPolicy)
+- [x] Pending fixes expire (`approvalTTL`); a fix is refused if the workload changed since it was proposed
+- [x] Chart: CRDs, approver and policy-admin roles; CI checks it all on kind
+- [ ] Real-time test on a non-kind cluster from the published chart ([checklist](REALTIME-TEST.md))
+- [ ] Tag v0.2.0
+
+Learn: custom resources, reconcile loops, CEL admission policies, kubectl plugins, RBAC design, game days
 
 ## Phase 7: LLM explanations
 

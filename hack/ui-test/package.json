@@ -1,0 +1,8 @@
+{
+  "name": "sophron-ui-test",
+  "private": true,
+  "description": "Drives the dashboard in a real browser against `make demo` (hack/demo).",
+  "type": "module",
+  "scripts": { "test": "node test.mjs" },
+  "dependencies": { "playwright": "1.65.2" }
+}

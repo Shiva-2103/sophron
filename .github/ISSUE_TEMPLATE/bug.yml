@@ -1,0 +1,31 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      placeholder: "1. Install with ...\n2. Open ...\n3. See ..."
+  - type: input
+    id: version
+    attributes:
+      label: Sophron version
+      description: Hover your avatar at the bottom of the dashboard's left rail, or run `helm list -n sophron`.
+    validations: { required: true }
+  - type: input
+    id: env
+    attributes:
+      label: Kubernetes and model servers
+      placeholder: "EKS 1.31, vLLM 0.6, llama.cpp"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Setup page output
+      description: "`kubectl -n sophron logs deploy/sophron --tail=100`. Remove anything secret."
+      render: text

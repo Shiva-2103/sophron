@@ -2,6 +2,9 @@ package fixes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -21,11 +24,18 @@ import (
 // resolved alert can say "changed with sophron".
 const FieldManager = "sophron"
 
+// maxMemoryRaise is the biggest single step a memory fix may take: four
+// times the current limit. A larger jump is more likely a wrong reading
+// than a real need, and could starve the node.
+const maxMemoryRaise = 4
+
 // KubeApplier makes changes with client-go. It only acts on Deployments and
 // StatefulSets, in the namespaces its RBAC allows.
 type KubeApplier struct {
 	Client      kubernetes.Interface
 	MaxReplicas int32 // scale-up never goes above this (default 5)
+	// When set, read the limit from here each time (the live policy).
+	MaxReplicasFrom func() int32
 }
 
 // Apply makes one change and says what it did.
@@ -41,6 +51,54 @@ func (k KubeApplier) Apply(ctx context.Context, a rules.Action) (string, error) 
 		return k.rolloutUndo(ctx, a)
 	}
 	return "", fmt.Errorf("unknown action %q", a.Kind)
+}
+
+// Observe reads the value an action would change: the container's memory
+// limit, the replica count, or (for restarts and rollbacks) a short hash
+// of the pod template. The manager compares it before applying a fix.
+func (k KubeApplier) Observe(ctx context.Context, a rules.Action) (string, error) {
+	var tpl *corev1.PodTemplateSpec
+	var replicas *int32
+	switch a.WorkloadKind {
+	case "Deployment":
+		d, err := k.Client.AppsV1().Deployments(a.Namespace).Get(ctx, a.WorkloadName, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		tpl, replicas = &d.Spec.Template, d.Spec.Replicas
+	case "StatefulSet":
+		s, err := k.Client.AppsV1().StatefulSets(a.Namespace).Get(ctx, a.WorkloadName, metav1.GetOptions{})
+		if err != nil {
+			return "", err
+		}
+		tpl, replicas = &s.Spec.Template, s.Spec.Replicas
+	default:
+		return "", fmt.Errorf("can't read a %s", a.WorkloadKind)
+	}
+	switch a.Kind {
+	case rules.ActionSetMemoryLimit:
+		for _, c := range tpl.Spec.Containers {
+			if c.Name == a.Container {
+				if q, ok := c.Resources.Limits[corev1.ResourceMemory]; ok {
+					return "memory " + q.String(), nil
+				}
+				return "memory none", nil
+			}
+		}
+		return "", fmt.Errorf("container %q not found", a.Container)
+	case rules.ActionScaleUp:
+		n := int32(1)
+		if replicas != nil {
+			n = *replicas
+		}
+		return "replicas " + strconv.Itoa(int(n)), nil
+	}
+	b, err := json.Marshal(tpl)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return "template " + hex.EncodeToString(sum[:])[:12], nil
 }
 
 var update = metav1.UpdateOptions{FieldManager: FieldManager}
@@ -90,10 +148,18 @@ func (k KubeApplier) setMemoryLimit(ctx context.Context, a rules.Action) (string
 			if c.Resources.Limits == nil {
 				c.Resources.Limits = corev1.ResourceList{}
 			}
-			old := c.Resources.Limits[corev1.ResourceMemory]
+			old, has := c.Resources.Limits[corev1.ResourceMemory]
+			if !has || old.IsZero() {
+				// No limit means the container was killed for node memory
+				// pressure, not its own limit; adding a limit would make it worse.
+				return fmt.Errorf("container %q has no memory limit to raise", a.Container)
+			}
 			before = old.String()
 			if old.Cmp(want) >= 0 {
 				return fmt.Errorf("the limit is already %s, at or above %s", before, a.Value)
+			}
+			if top := old.Value() * maxMemoryRaise; want.Value() > top {
+				return fmt.Errorf("%s is more than %d times the current limit %s; raise it by hand if that is really needed", a.Value, maxMemoryRaise, before)
 			}
 			c.Resources.Limits[corev1.ResourceMemory] = want
 			// A request above the limit is invalid.
@@ -112,6 +178,11 @@ func (k KubeApplier) setMemoryLimit(ctx context.Context, a rules.Action) (string
 
 func (k KubeApplier) scaleUp(ctx context.Context, a rules.Action) (string, error) {
 	maxR := k.MaxReplicas
+	if k.MaxReplicasFrom != nil {
+		if v := k.MaxReplicasFrom(); v > 0 {
+			maxR = v
+		}
+	}
 	if maxR == 0 {
 		maxR = 5
 	}

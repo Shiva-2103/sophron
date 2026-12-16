@@ -53,6 +53,8 @@ type Slack struct {
 	// For tests.
 	now   func() time.Time
 	sleep func(context.Context, time.Duration) error
+	// Where click replies may go; tests point it at a local server.
+	responsePrefix string
 
 	mu       sync.Mutex
 	lastSent map[string]time.Time // finding key → when its last alert went out
